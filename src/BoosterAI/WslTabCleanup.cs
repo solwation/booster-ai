@@ -93,7 +93,7 @@ echo complete
     internal static List<Candidate> Scan(string distro, IReadOnlyList<TabSession.RunningTab> tabs)
     {
         var result = new List<Candidate>();
-        if (!OperatingSystem.IsWindows() || tabs.Count == 0) return result;
+        if (!OperatingSystem.IsWindows() || Screenshot.Active || tabs.Count == 0) return result;
         var system = Environment.SystemDirectory;
         var lines = Run(Path.Combine(system, @"WindowsPowerShell\v1.0\powershell.exe"), "-NoProfile", "-NonInteractive",
             "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(Inventory))).Split('\n');
@@ -116,6 +116,7 @@ echo complete
 
     internal static bool Close(Client client)
     {
+        if (!OperatingSystem.IsWindows() || Screenshot.Active) return false;
         // CIM provides microsecond precision. Pin both native handles before acting so a
         // recycled process ID cannot turn into a different target between check and kill.
         static bool Same(Process p, long created)
@@ -167,7 +168,7 @@ public sealed partial class MainViewModel
 
     internal async Task CheckOldWslTabs(string distro, IReadOnlyList<TabSession.RunningTab>? tabs = null)
     {
-        if (OldWslScan is not { } scan || Screenshot.Active || _disposed || distro != WslDistro
+        if (OldWslScan is not { } scan || _disposed || distro != WslDistro
             || tabs?.All(t => t.ShellAlive) == true) return;
         var revision = ++_cleanupRevision;
         _cleanupDistro = distro;
@@ -210,7 +211,7 @@ public sealed partial class MainViewModel
     internal async Task DecideOldWslTab(bool close)
     {
         if (!_oldWslTabs.TryDequeue(out var tab)) return;
-        if (!close || _cleanupDistro is not { } distro || Screenshot.Active) { RefreshOldWslTabs(); return; }
+        if (!close || _cleanupDistro is not { } distro) { RefreshOldWslTabs(); return; }
         // Do not put another close button under the pointer while confirmation is being applied.
         var remaining = _oldWslTabs.ToArray();
         _oldWslTabs.Clear();
