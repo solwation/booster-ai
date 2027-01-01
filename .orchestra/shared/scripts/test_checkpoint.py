@@ -97,6 +97,40 @@ class CheckpointTests(unittest.TestCase):
         self.assertEqual(self.run_script("--branch", own).returncode, 0)
         self.assertEqual(self.remote("show", f"{own}:sub/other.txt"), "late")
 
+    def test_commits_on_another_remote_branch_still_reach_the_issue_branch(self):
+        """A platform's own branch may hold the work already; the successor looks in the issue's (#131)."""
+        def commit(text):
+            (self.work / "file.txt").write_text(text)
+            self.git("commit", "-q", "-am", text)
+            self.git("push", "-q", "origin", "HEAD:refs/heads/platform-session")
+            return self.git("rev-parse", "HEAD")
+
+        first = commit("first\n")
+        result = self.run_script()  # no issue branch yet
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("PUSHED", result.stdout)
+        self.assertEqual(self.remote("rev-parse", BRANCH), first)
+
+        second = commit("second\n")
+        self.assertIn("PUSHED", self.run_script().stdout)  # the issue branch was one commit behind
+        self.assertEqual(self.remote("rev-parse", BRANCH), second)
+        self.assertIn("Nothing new", self.run_script().stdout)
+
+        self.assertIn("PUSHED", self.run_script("--branch", "other/name").stdout)
+        self.assertEqual(self.remote("rev-parse", "other/name"), second)
+
+    def test_diverged_issue_branch_is_refused_although_head_is_on_another_branch(self):
+        other = self.worktree("other", "second")
+        (other / "file.txt").write_text("theirs\n")
+        self.assertEqual(self.run_script(cwd=other).returncode, 0)
+        theirs = self.remote("rev-parse", BRANCH)
+        (self.work / "file.txt").write_text("mine\n")
+        self.git("commit", "-q", "-am", "mine")
+        self.git("push", "-q", "origin", "HEAD:refs/heads/platform-session")
+        result = self.run_script()
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertEqual(self.remote("rev-parse", BRANCH), theirs)
+
     def test_unreachable_origin_keeps_the_commit(self):
         (self.work / "file.txt").write_text("edited\n")
         (self.tmp / "origin.git").rename(self.tmp / "gone.git")
