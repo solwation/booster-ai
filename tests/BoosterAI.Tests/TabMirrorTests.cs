@@ -21,6 +21,26 @@ public sealed class TabMirrorTests(Xunit.Abstractions.ITestOutputHelper output) 
     }
 
     [Fact]
+    public void AStalledWriterOnlyQueuesKeysForItsOwnTab()
+    {
+        using var busy = new TabMirror(_root, "tab1");
+        using var same = new TabMirror(Path.Combine(_root, "."), "tab1");
+        using var other = new TabMirror(_root, "tab2");
+        Assert.True(busy.ReserveWrite());
+        try
+        {
+            Assert.True(same.SendText("a"));
+            Assert.True(same.Pending);
+            Assert.True(other.SendText("b"));
+            Assert.Equal("keys Yg==", File.ReadAllText(other.ControlPath).Trim());
+            Assert.False(File.Exists(busy.ControlPath));
+        }
+        finally { busy.ReleaseWrite(); }
+        Assert.True(SpinWait.SpinUntil(() => !same.Pending, 3000));
+        Assert.Equal("keys YQ==", File.ReadAllText(busy.ControlPath).Trim());
+    }
+
+    [Fact]
     public void OnlyACliThatLoggedMirrorReadyProtocolOneHasAMirror()
     {
         Assert.Equal(0, TabLog.Parse("100 cli-start\n200 input-ready protocol=2\n").MirrorProtocol);

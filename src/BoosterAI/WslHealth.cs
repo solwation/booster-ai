@@ -252,15 +252,17 @@ public sealed class WslDownViewModel : Observable
     public WslProbeOutcome? Outcome { get; private set; }
 
     internal bool IsSetupCheck { get; private set; }
-    public string RetryTip => Loc.Get(IsSetupCheck ? "wslDown.setupRetry.tip" : "wslDown.retry.tip");
+    internal bool IsRuntimeCheck { get; private set; }
+    public string RetryTip => Loc.Get(IsRuntimeCheck ? "wslDown.runtimeRetry.tip" : IsSetupCheck ? "wslDown.setupRetry.tip" : "wslDown.retry.tip");
 
-    internal void Show(WslProbeOutcome outcome, Action retry, bool setupCheck = false)
+    internal void Show(WslProbeOutcome outcome, Action retry, bool setupCheck = false, bool runtime = false)
     {
         Outcome = outcome;
+        IsRuntimeCheck = runtime;
         IsSetupCheck = setupCheck;
         Raise(nameof(RetryTip));
         _retry = retry;
-        Text = Loc.Format(setupCheck ? "wslDown.setupText" : "wslDown.text", outcome.Cause);
+        Text = Loc.Format(runtime ? "wslDown.runtimeText" : setupCheck ? "wslDown.setupText" : "wslDown.text", outcome.Cause);
         Diagnostics = outcome.Diagnostics;
         IsRestarting = false;
         Progress = "";
@@ -273,6 +275,7 @@ public sealed class WslDownViewModel : Observable
         IsRestarting = false;
         ShowDiagnostics = false;
         Outcome = null;
+        IsRuntimeCheck = false;
         IsSetupCheck = false;
         Raise(nameof(RetryTip));
         _retry = null;
@@ -319,6 +322,32 @@ public sealed partial class MainViewModel
 
     public bool WslDownPrimary => PrimaryBanner == PrimaryBanner.WslDown;
 
+    private DateTime _pollStarted, _nextRuntimeCheck;
+    private string? _pollDistro;
+    internal Task RuntimeCheck { get; private set; } = Task.CompletedTask;
+
+    // A single blocked /proc read stalls the shared poll. Confirm separately before
+    // offering recovery. Never pile up probes or replace a launch or setup failure.
+    private void CheckStalledPoll()
+    {
+        if (ProbeWsl is null || _pollDistro != _cfg.WslDistro || !RuntimeCheck.IsCompleted
+            || PollClock() - _pollStarted < WslHealth.ProbeLimit || PollClock() < _nextRuntimeCheck) return;
+        RuntimeCheck = CheckRunningWslAsync(PollTask);
+    }
+
+    internal async Task CheckRunningWslAsync(Task? stalled = null)
+    {
+        bool Busy() => _disposed || IsStarting || WslDown.IsVisible || MaintenanceRestart.IsBusy
+            || Update.IsBusy || SystemUpdate.IsBusy;
+        if (Busy() || ProbeWsl is not { } probe) return;
+        var distro = _cfg.WslDistro;
+        _nextRuntimeCheck = PollClock().AddMinutes(1);
+        var outcome = await RunWslWork(() => probe(distro));
+        if (Busy() || distro != _cfg.WslDistro || outcome.Ok) return;
+        if (stalled is not null && (stalled.IsCompleted || stalled != PollTask || !_polling)) return;
+        ShowWslDown(outcome, () => RuntimeCheck = CheckRunningWslAsync(), runtime: true);
+    }
+
     /// <summary>The check for a start, or null when none is needed (not Windows, or nothing to start).</summary>
     private Func<WslProbeOutcome>? WslCheckFor(int tabs)
     {
@@ -350,10 +379,10 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>A start was blocked because WSL did not answer: the banner, and the notification and sound a failed start gives.</summary>
-    private void ShowWslDown(WslProbeOutcome outcome, Action retry)
+    private void ShowWslDown(WslProbeOutcome outcome, Action retry, bool runtime = false)
     {
         ShowStatus("");
-        WslDown.Show(outcome, retry);
+        WslDown.Show(outcome, retry, runtime: runtime);
         if (_cfg.Notifications && AllowInfoNotification()) Notifier.Show("BoosterAI", WslDown.Text);
         if (AllowInfoNotification()) PlaySound(SoundEffect.Error);
     }
@@ -404,11 +433,11 @@ public sealed partial class MainViewModel
             ShowStatus(Loc.Get("wslDown.recovered"));
             if (setupCheck) { CheckSetup(); await SetupCheckTask; }
         }
-        else WslDown.Show(outcome, retry, setupCheck);
+        else WslDown.Show(outcome, retry, setupCheck, WslDown.IsRuntimeCheck);
     }
 
     /// <summary>For --screenshot --fake-wsl-down (#389): Start all blocked by a WSL that did not answer, with an invented diagnostic.</summary>
-    internal void ShowSampleWslDown(bool setupCheck = false)
+    internal void ShowSampleWslDown(bool setupCheck = false, bool runtime = false)
     {
         if (setupCheck) foreach (var tab in Tabs) tab.ResetSampleState();
         var probe = new WslProbeOutcome(WslProbeKind.Timeout, _cfg.WslDistro, WslHealth.ProbeLimit);
@@ -417,7 +446,7 @@ public sealed partial class MainViewModel
             ("wsl --status", new WslCommandResult(true, true, -1, "", WslHealth.DiagnosticLimit)),
             ("wsl -l -v", new WslCommandResult(true, false, 0, "  NAME      STATE           VERSION\n* " + _cfg.WslDistro + "    Running         2", TimeSpan.FromSeconds(0.4))),
         ], new DateTime(2026, 12, 6, 10, 42, 7));
-        WslDown.Show(probe with { Diagnostics = report }, () => { }, setupCheck);
+        WslDown.Show(probe with { Diagnostics = report }, () => { }, setupCheck, runtime);
         WslDown.ShowDiagnostics = true;
     }
 }

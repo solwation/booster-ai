@@ -69,12 +69,15 @@ public sealed class TabMirror(string directory, string id) : IDisposable
     public static string ScreenFile(string id) => id + ".screen";
     public static string ControlFile(string id) => id + ".term";
 
-    // Every mirror of this process writes control files under this lock (#385): File.Move without overwrite checks that the target is
-    // absent and then renames over it on Linux, so two mirrors of one tab (a view's old and new one) could otherwise replace each
-    // other's file and lose its keys. Only BoosterAI writes tabN.term; bs_pty only deletes it.
-    private static readonly object WriteGate = new();
+    // Two views of one tab must never replace each other's file (#385). Reserve only that
+    // path for the duration of a write. A contending view retries without blocking the UI (#805).
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> Writing =
+        new(OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
+    internal string ControlPath { get; } = Path.GetFullPath(Path.Combine(directory, ControlFile(id)));
+    internal bool ReserveWrite() => Writing.TryAdd(ControlPath, 0);
+    internal void ReleaseWrite() => Writing.TryRemove(ControlPath, out _);
     private readonly string _screen = Path.Combine(directory, ScreenFile(id));
-    private readonly string _control = Path.Combine(directory, ControlFile(id));
+
     private readonly object _gate = new();
     // Lines not yet written: a "keys" entry holds its bytes (keys typed one after another join the last one), any other its line.
     private readonly List<(string? Line, List<byte>? Keys, bool Size)> _pending = [];
@@ -391,7 +394,7 @@ public sealed class TabMirror(string directory, string id) : IDisposable
         if (_retry is null)
         {
             _waitingSince = now;
-            if (!_disposed) _retry = new Timer(_ => Retry(), null, RetryInterval, RetryInterval);
+            if (!_disposed) _retry = new Timer(_ => Retry(), null, RetryInterval, Timeout.InfiniteTimeSpan);
         }
         return false;
     }
@@ -400,7 +403,11 @@ public sealed class TabMirror(string directory, string id) : IDisposable
     {
         lock (_gate)
         {
-            if (_pending.Count > 0 && !TryWrite() && Environment.TickCount64 - _waitingSince < GiveUp.TotalMilliseconds) return;
+            if (_pending.Count > 0 && !TryWrite() && Environment.TickCount64 - _waitingSince < GiveUp.TotalMilliseconds)
+            {
+                _retry?.Change(RetryInterval, Timeout.InfiniteTimeSpan);
+                return;
+            }
             _pending.Clear();
             _retry?.Dispose();
             _retry = null;
@@ -409,19 +416,21 @@ public sealed class TabMirror(string directory, string id) : IDisposable
 
     private bool TryWrite()
     {
-        lock (WriteGate) return TryWriteLocked();
+        if (!ReserveWrite()) return false;
+        try { return TryWriteLocked(); }
+        finally { ReleaseWrite(); }
     }
 
     private bool TryWriteLocked()
     {
         if (_inputStream is { } stream && ReadHeader()?.Stream != stream) return true;
-        if (File.Exists(_control)) return false;
-        var temporary = _control + "." + Guid.NewGuid().ToString("N");
+        if (File.Exists(ControlPath)) return false;
+        var temporary = ControlPath + "." + Guid.NewGuid().ToString("N");
         try
         {
             File.WriteAllText(temporary, string.Concat(_pending.Select(p => (p.Keys is { } k ? "keys " + Convert.ToBase64String(k.ToArray()) : p.Line) + "\n")));
             // bs_pty reads the file and then deletes it, so it is only created while absent: nothing written is ever lost.
-            File.Move(temporary, _control, overwrite: false);
+            File.Move(temporary, ControlPath, overwrite: false);
             if (_retry is not null)
             {
                 _retry.Dispose();

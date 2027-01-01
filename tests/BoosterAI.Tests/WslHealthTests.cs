@@ -21,6 +21,70 @@ public sealed class WslHealthTests : IDisposable
 
     private static WslCommandResult Finished(int code, string output = "") => new(true, false, code, output, Second);
 
+    private sealed class SlowProc(ManualResetEventSlim gate) : ProcFiles
+    {
+        public override string ReadAllText(string path)
+        {
+            gate.Wait(TimeSpan.FromSeconds(10));
+            return "";
+        }
+
+        public override bool Exists(string path) => false;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AStalledPollChecksOnceAndIgnoresLateFailures(bool recovered)
+    {
+        using var gate = new ManualResetEventSlim();
+        using var vm = Vm("Atlas", Down);
+        var now = DateTime.UtcNow;
+        vm.PollClock = () => now;
+        vm.PollProcFiles = new SlowProc(gate);
+        vm.WatchTabLogs = false;
+        var row = vm.Tabs[0];
+        var session = new TabSession(Path.Combine(_root, "sessions"), now);
+        row.Session = session;
+        row.Track = session.NewTrack()!;
+        row.LaunchedAt = now;
+        File.WriteAllText(Path.Combine(session.Directory, row.Track.Id + ".log"), "1 start pid=42 starttime=2\n2 cli-start\n");
+        var result = new TaskCompletionSource<WslProbeOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        vm.RunWslWork = _ => { calls++; return result.Task; };
+        try
+        {
+            vm.Poll();
+            vm.Poll();
+            Assert.Equal(0, calls);
+            now += WslHealth.ProbeLimit;
+            vm.Poll();
+            now = now.AddMinutes(2);
+            vm.Poll();
+            Assert.Equal(1, calls);
+            Assert.False(vm.IsStarting);
+            if (recovered) { gate.Set(); await vm.PollTask; }
+            result.SetResult(Down("Ubuntu"));
+            await vm.RuntimeCheck;
+            Assert.Equal(!recovered, vm.WslDown.IsVisible);
+            if (recovered) return;
+            Assert.True(vm.WslDown.IsRuntimeCheck);
+            Assert.Equal("diag", vm.WslDown.Diagnostics);
+            vm.RunWslWork = _ => Task.FromResult(WslProbeOutcome.Answered("Ubuntu", Second));
+            vm.WslDown.Retry();
+            await vm.RuntimeCheck;
+            Assert.False(vm.WslDown.IsVisible);
+            Assert.Same(session, row.Session);
+        }
+        finally
+        {
+            gate.Set();
+            result.TrySetResult(Down("Ubuntu"));
+            await vm.PollTask;
+            await vm.RuntimeCheck;
+        }
+    }
+
     [Fact]
     public void ExitZeroIsAnAnswer()
     {

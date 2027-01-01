@@ -3576,12 +3576,15 @@ public sealed partial class MainViewModel : Observable, IDisposable
             .Select(t => (Row: t, Id: t.TrackId!, t.LaunchedAt, Session: t.Session!, Name: t.Name)).ToList();
         if (watched.Count == 0) foreach (var tab in Tabs) tab.SetFocused(false);
         EndLostBoosts();
+        if (_polling && watched.Count > 0) CheckStalledPoll();
         if (_polling || watched.Count == 0)
         {
             ResourceHistoryTick?.Invoke(DateTime.UtcNow);
             return;
         }
         _polling = true;
+        _pollStarted = PollClock();
+        _pollDistro = _cfg.WslDistro;
         EnsureLogWatchers(watched.Select(w => w.Session).Distinct());
         var focusRevision = FocusRevision;
         // A renamed tab's shell sets the new name from now on (#281); written once per name, not every poll.

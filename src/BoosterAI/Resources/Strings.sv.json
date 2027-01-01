@@ -96,6 +96,8 @@
   "launch.waitingTerminal": "Öppnar terminalen …",
   "err.launchBusy": "Starta alla håller fortfarande på att starta flikarna. Försök igen när det är klart.",
   "wslDown.setupText": "WSL svarar inte vid miljökontrollen. Agenternas status kunde inte kontrolleras. {0}",
+  "wslDown.runtimeText": "WSL svarar inte på kontrollen. Inmatning i öppna flikar kan ha stannat. {0}",
+  "wslDown.runtimeRetry.tip": "Kontrollera WSL igen utan att stänga eller starta flikar.",
   "wslDown.text": "WSL svarar inte, så inga flikar startades. {0}",
   "wslDown.cause.ok": "WSL svarar.",
   "wslDown.cause.timeout": "wsl.exe svarade inte inom {0} s.",

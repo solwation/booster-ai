@@ -476,7 +476,11 @@ internal static class Screenshot
         // --fake-starting (#383): Start all waiting for WSL, with its progress line and the button turned off; nothing starts.
         if (Environment.GetCommandLineArgs().Contains("--fake-starting")) vm.ShowSampleStarting();
         // --fake-wsl-down (#389): a start blocked because WSL did not answer, with the banner, its actions and an invented diagnostic.
-        if (Environment.GetCommandLineArgs().Contains("--fake-wsl-down")) vm.ShowSampleWslDown(Value(Environment.GetCommandLineArgs(), "--fake-wsl-down") == "setup");
+        if (Environment.GetCommandLineArgs().Contains("--fake-wsl-down"))
+        {
+            var mode = Value(Environment.GetCommandLineArgs(), "--fake-wsl-down");
+            vm.ShowSampleWslDown(mode == "setup", mode == "runtime");
+        }
         // --fake-denied shows the first tab with a denied agy command and the allow-rule offer.
         if (o.FakeDenied) vm.ShowSampleDenial();
         // --model-upgrades (#779): the real newer-model check on the config's tabs (and a models-cache.json beside it, #776).
