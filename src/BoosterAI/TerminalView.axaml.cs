@@ -144,6 +144,7 @@ public partial class TerminalView : UserControl
     /// <summary>#543: the focused pane shows the next (1) or previous (-1) of the running tabs, the terminal and the empty pane.</summary>
     internal event Action<int>? PaneStepRequested;
     internal event Action<int>? StatisticsRequested;
+    internal event Action<int>? WebpageRequested;
     internal event Action<int>? IssueflowRequested;
     internal bool IssueflowEnabled { get; set; }
     internal event Action<int, PaneShell, bool>? ShellRequested;
@@ -368,6 +369,7 @@ public partial class TerminalView : UserControl
                 else SwitchRequested?.Invoke(tab);
             };
             pane.StatisticsRequested += index => StatisticsRequested?.Invoke(index);
+            pane.WebpageRequested += index => WebpageRequested?.Invoke(index);
             pane.IssueflowRequested += index => IssueflowRequested?.Invoke(index);
             pane.ShellRequested += (index, shell, restart) => ShellRequested?.Invoke(index, shell, restart);
             pane.ClearRequested += p => PaneClearRequested?.Invoke(p.PaneIndex);

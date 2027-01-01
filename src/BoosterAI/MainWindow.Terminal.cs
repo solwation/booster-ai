@@ -125,6 +125,7 @@ public partial class MainWindow
         TerminalPage.PaneSwitchRequested += (index, tab) => SwitchPaneTab(index, tab);
         TerminalPage.StatisticsRequested += index => ShowPaneStatistics(index);
         _vm.PaneStatisticsShown = statistics => TerminalPage.ShowsStatistics(statistics) || _detached.Any(w => w.View.ShowsStatistics(statistics));
+        TerminalPage.WebpageRequested += ShowPaneWebpage;
         TerminalPage.IssueflowRequested += index => ShowPaneIssueflow(index);
         TerminalPage.ShellRequested += (index, shell, restart) => ShowPaneShell(index, shell, restart);
         TerminalPage.PaneClearRequested += index => ClearPaneTab(index);
@@ -505,7 +506,7 @@ public partial class MainWindow
         var current = _panes.Select(SlotId).ToList();
         // #746: a saved utility slot is kept like a stopped tab's, e.g. while Issueflow is off or the layout has shrunk.
         var known = new HashSet<string>(_vm.Tabs.Select(t => t.Id), StringComparer.Ordinal)
-            { TerminalLayout.IssueflowSlotId, TerminalLayout.StatisticsSlotId };
+            { TerminalLayout.IssueflowSlotId, TerminalLayout.StatisticsSlotId, TerminalLayout.WebpageSlotId };
         var preferredCount = TerminalLayout.Get(_vm.TerminalLayout).PaneCount;
         var previous = _vm.TerminalPaneTabs.ToList();
         if (clearedSlot is { } idx && idx >= 0 && idx < previous.Count) previous[idx] = "";
@@ -519,6 +520,7 @@ public partial class MainWindow
     private static string? SlotId(TerminalViewModel? model) => model switch
     {
         { Tab: { } tab } => tab.Id,
+        { IsWebpage: true } => TerminalLayout.WebpageSlotId,
         { IsIssueflow: true } => TerminalLayout.IssueflowSlotId,
         { IsStatistics: true } => TerminalLayout.StatisticsSlotId,
         _ => null,
@@ -529,6 +531,7 @@ public partial class MainWindow
     {
         // #773: not while a window of its own shows Issueflow, which is in one pane at a time.
         TerminalLayout.IssueflowSlotId when TerminalPage.IssueflowEnabled && !IssueflowDetached => TerminalViewModel.ForIssueflow(),
+        TerminalLayout.WebpageSlotId when !WebpageDetached => TerminalViewModel.ForWebpage(_vm),
         TerminalLayout.StatisticsSlotId => TerminalViewModel.ForStatistics(_vm, sample: false),
         _ => null,
     };
@@ -747,9 +750,12 @@ public partial class MainWindow
         var choices = PaneTabChoice.BuildChoices(TerminalTabs().Where(tab => !shownElsewhere.Contains(tab) && !IsDetached(tab)).ToList(), [],
             includeEmpty: _effectiveLayout.IsMulti, issueflowEnabled: TerminalPage.IssueflowEnabled && !IssueflowDetached
                 && !_panes.Where((_, i) => i != index).Any(m => m?.IsIssueflow == true)); // #773: as a tab shown elsewhere, it is passed over
+        if (WebpageShown && _panes[index]?.IsWebpage != true)
+            choices = choices.Where(c => !c.IsWebpage).ToList();
         if (PaneTabChoice.Step(choices, _panes[index], step) is not { } choice) return;
         if (choice.Tab is { } tab) SwitchPaneTab(index, tab, keepShell: true);
         else if (choice.IsStatistics) ShowPaneStatistics(index, keepShell: true);
+        else if (choice.IsWebpage) SetUtilityPane(index, PaneTabChoice.Kind.Webpage, true);
         else if (choice.IsIssueflow) ShowPaneIssueflow(index, keepShell: true);
         else if (choice.IsEmpty) ClearPaneTab(index, keepShell: true);
         else ShowPaneShell(index, PaneShellSession.Choices[0]);
@@ -780,6 +786,8 @@ public partial class MainWindow
     internal void ShowPaneStatistics(int index, bool keepShell = false, bool sample = false) =>
         SetUtilityPane(index, PaneTabChoice.Kind.Statistics, keepShell, sample);
 
+    internal void ShowPaneWebpage(int index) => SetUtilityPane(index, PaneTabChoice.Kind.Webpage, false);
+
     internal void ShowPaneIssueflow(int index, bool keepShell = false, bool sample = false) =>
         SetUtilityPane(index, PaneTabChoice.Kind.Issueflow, keepShell, sample);
 
@@ -798,9 +806,15 @@ public partial class MainWindow
             SwapPanes(shown, paneIndex);
             return;
         }
+        if (kind == PaneTabChoice.Kind.Webpage && _panes.FindIndex(m => m?.IsWebpage == true) is >= 0 and var web)
+        {
+            SwapPanes(web, paneIndex);
+            return;
+        }
         LeavePane(paneIndex, keepShell);
         _panes[paneIndex] = kind switch
         {
+            PaneTabChoice.Kind.Webpage => TakeDetachedWebpage() ?? TerminalViewModel.ForWebpage(_vm),
             PaneTabChoice.Kind.Statistics => TerminalViewModel.ForStatistics(_vm, sample),
             PaneTabChoice.Kind.Issueflow => TakeDetachedIssueflow() ?? TerminalViewModel.ForIssueflow(),
             _ => null,

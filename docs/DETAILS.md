@@ -1007,6 +1007,12 @@ An established terminal keeps its last frame for up to four seconds during a mis
 
 In the [open pane picker](verification/723/picker-en.png), a prompt marks **Terminal**, an empty frame marks **Empty pane** and a bar chart marks **Statistics**. Project tabs keep their colour stripes. The closed picker shows just the name.
 
+#### Webpage pane
+
+On Windows with WebView2, choose **Webpage** in the [pane picker](verification/804/webpage.png) of a multi-pane terminal layout. Enter an HTTP or HTTPS address such as `http://localhost:3000` and press Enter or **Open**. Choosing Webpage elsewhere moves the one pane. You can also drag it to its own window. Moving the pane can reload the page.
+
+BoosterAI saves the last address you submitted in `WebpageUrl` in the local config, including any query and fragment. Avoid addresses containing secrets. A link or redirect does not replace that setting. The next time you open the pane it loads the saved address. The browser has its own WebView2 profile, separate from Issueflow.
+
 #### Issueflow pane
 
 On Windows with Microsoft Edge WebView2, open [Settings → General → Issueflow](releases/0.127.0/settings-en.png).

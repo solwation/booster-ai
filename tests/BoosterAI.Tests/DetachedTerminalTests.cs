@@ -954,6 +954,22 @@ public sealed class DetachedTerminalTests : IDisposable
         Assert.Same(issueflow, detached.Panes[0]);
     });
 
+    [Fact]
+    public void WebpageMovesBetweenWindowsWithoutDuplicatingThePane() => Run(TerminalLayout.Grid2x2Id, (window, vm) =>
+    {
+        window.ShowPaneWebpage(3);
+        Settle(window);
+        var page = window.TerminalPaneModels[3]!;
+        var detached = Detach(window, 3);
+        Assert.True(detached.ShowsWebpage);
+        Assert.Same(page, Assert.Single(detached.Panes));
+        window.ShowPaneWebpage(2);
+        Settle(window);
+        Assert.Empty(window.DetachedWindows);
+        Assert.Same(page, window.TerminalPaneModels[2]);
+        Assert.Single(window.TerminalPaneModels, model => model?.IsWebpage == true);
+    });
+
     /// <summary>
     /// #773: ⋮ Öppna i eget fönster opens Issueflow in a window of its own; closing that window brings it back to an empty pane of the main
     /// window, else it ends there (its page waits parked, #759). Turning Issueflow off empties its pane there too.

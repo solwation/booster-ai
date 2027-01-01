@@ -94,6 +94,7 @@ public partial class TerminalPaneView : UserControl
     internal event Action<TerminalPaneView, TabViewModel>? SwitchRequested;
     internal event Action<TerminalPaneView>? ClearRequested;
     internal event Action<int>? StatisticsRequested;
+    internal event Action<int>? WebpageRequested;
     internal event Action<int>? IssueflowRequested;
     internal event Action<int, PaneShell, bool>? ShellRequested;
     internal event Action<TerminalPaneView, TabViewModel>? StartInactiveRequested;
@@ -203,6 +204,7 @@ public partial class TerminalPaneView : UserControl
     /// </summary>
     private void UpdateIssueflowCover()
     {
+        if (WebpageHost.Child is WebpageView page) page.Covered = DragShade.IsVisible || DropOverlay.IsVisible || _isUnderPopup;
         if (IssueflowHost.Child is IssueflowView view) view.Covered = DragShade.IsVisible || DropOverlay.IsVisible || _isUnderPopup;
     }
 
@@ -255,6 +257,12 @@ public partial class TerminalPaneView : UserControl
         Canvas.Model = model?.IsUtility == true ? null : model;
         StatisticsHost.Content = model?.Statistics;
         StatisticsHost.IsVisible = model?.IsStatistics == true;
+        if (model?.Webpage is { } state)
+        {
+            WebpageHost.Child ??= new WebpageView(state);
+            UpdateIssueflowCover();
+        }
+        else WebpageHost.Child = null;
         if (model?.IsIssueflow == true)
         {
             IssueflowHost.Child ??= new IssueflowView();
@@ -359,6 +367,7 @@ public partial class TerminalPaneView : UserControl
 
     private bool IsInteractiveSubtree(Visual v) =>
         ReferenceEquals(v, Canvas) || Canvas.IsVisualAncestorOf(v)
+        || ReferenceEquals(v, WebpageHost) || WebpageHost.IsVisualAncestorOf(v)
         || ReferenceEquals(v, IssueflowHost) || IssueflowHost.IsVisualAncestorOf(v)
         || ReferenceEquals(v, StatisticsHost) || StatisticsHost.IsVisualAncestorOf(v)
         || ReferenceEquals(v, PaneGrip) || PaneGrip.IsVisualAncestorOf(v)
@@ -384,6 +393,11 @@ public partial class TerminalPaneView : UserControl
         if (choice.IsStatistics)
         {
             if (_model?.IsStatistics != true) StatisticsRequested?.Invoke(PaneIndex);
+            return;
+        }
+        if (choice.IsWebpage)
+        {
+            if (_model?.IsWebpage != true) WebpageRequested?.Invoke(PaneIndex);
             return;
         }
         if (choice.IsIssueflow)
@@ -552,7 +566,7 @@ public partial class TerminalPaneView : UserControl
 /// </summary>
 public sealed class PaneTabChoice
 {
-    public enum Kind { Active, Shell, Empty, Statistics, Issueflow, Divider, Inactive }
+    public enum Kind { Active, Shell, Empty, Statistics, Issueflow, Webpage, Divider, Inactive }
 
     public Kind ItemKind { get; init; }
     public TabViewModel? Tab { get; init; }
@@ -562,8 +576,9 @@ public sealed class PaneTabChoice
     public bool IsActive => ItemKind == Kind.Active;
     public bool IsShell => ItemKind == Kind.Shell;
     public bool IsStatistics => ItemKind == Kind.Statistics;
+    public bool IsWebpage => ItemKind == Kind.Webpage;
     public bool IsIssueflow => ItemKind == Kind.Issueflow;
-    public bool IsSpecial => IsShell || IsEmpty || IsStatistics || IsIssueflow;
+    public bool IsSpecial => IsShell || IsEmpty || IsStatistics || IsIssueflow || IsWebpage;
     public bool IsEmpty => ItemKind == Kind.Empty;
     public bool IsDivider => ItemKind == Kind.Divider;
     public bool IsInactive => ItemKind == Kind.Inactive;
@@ -576,6 +591,7 @@ public sealed class PaneTabChoice
         null => Kind.Empty,
         { IsShell: true } => Kind.Shell,
         { IsStatistics: true } => Kind.Statistics,
+        { IsWebpage: true } => Kind.Webpage,
         { IsIssueflow: true } => Kind.Issueflow,
         _ => Kind.Active,
     };
@@ -609,6 +625,8 @@ public sealed class PaneTabChoice
             list.Add(new PaneTabChoice { ItemKind = Kind.Statistics, Name = Loc.Get("terminal.pane.statistics") });
         if (issueflowEnabled && (includeEmpty || retained?.IsIssueflow == true))
             list.Add(new PaneTabChoice { ItemKind = Kind.Issueflow, Name = TerminalViewModel.IssueflowTitle });
+        if (includeEmpty || retained?.IsWebpage == true)
+            list.Add(new PaneTabChoice { ItemKind = Kind.Webpage, Name = Loc.Get("terminal.pane.webpage") });
         if (inactiveTabs.Count > 0)
         {
             list.Add(new PaneTabChoice { ItemKind = Kind.Divider });

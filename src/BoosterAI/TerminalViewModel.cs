@@ -152,11 +152,15 @@ public sealed class TerminalViewModel : Observable, IDisposable
 
     internal const string IssueflowTitle = "Issueflow.";
     public bool IsIssueflow { get; private init; }
-    internal bool IsUtility => IsStatistics || IsIssueflow;
+    internal WebpageState? Webpage { get; private init; }
+    public bool IsWebpage => Webpage is not null;
+    internal bool IsUtility => IsStatistics || IsIssueflow || IsWebpage;
+    internal static TerminalViewModel ForWebpage(MainViewModel vm) =>
+        new(null, () => null, scrollback: 0) { Webpage = vm.Webpage };
     internal static TerminalViewModel ForIssueflow() =>
         new(null, () => null, scrollback: 0) { IsIssueflow = true };
 
-    public string Title => IsIssueflow ? IssueflowTitle : IsStatistics ? Loc.Get("terminal.pane.statistics") : IsShell ? Loc.Get("terminal.pane.shell") : Tab?.Name.Trim() ?? "";
+    public string Title => IsWebpage ? Loc.Get("terminal.pane.webpage") : IsIssueflow ? IssueflowTitle : IsStatistics ? Loc.Get("terminal.pane.statistics") : IsShell ? Loc.Get("terminal.pane.shell") : Tab?.Name.Trim() ?? "";
     public string AgentText => Tab is null ? "" : Loc.Display("llm", Tab.Llm);
 
     /// <summary>The agent's name beside its icon in the header (#392); the same word as the main window's Agent list.</summary>

@@ -197,11 +197,12 @@ public static class TerminalLayout
 
     /// <summary>#746: the saved slot of a pane showing Issueflow, in <see cref="AppConfig.TerminalPaneTabs"/> (never a tab ID, which is a GUID).</summary>
     public const string IssueflowSlotId = "::issueflow";
+    public const string WebpageSlotId = "::webpage";
     /// <summary>#746: the saved slot of a pane showing Statistik.</summary>
     public const string StatisticsSlotId = "::statistics";
 
     /// <summary>#746: whether a saved slot entry is a utility pane (Issueflow, Statistik) rather than a tab.</summary>
-    public static bool IsUtilitySlotId(string? id) => id is IssueflowSlotId or StatisticsSlotId;
+    public static bool IsUtilitySlotId(string? id) => id is IssueflowSlotId or StatisticsSlotId or WebpageSlotId;
 
     /// <summary>#746: the slots below <paramref name="paneCount"/> that <paramref name="savedIds"/> keeps for a utility pane.</summary>
     public static HashSet<int> UtilitySlots(IReadOnlyList<string> savedIds, int paneCount)

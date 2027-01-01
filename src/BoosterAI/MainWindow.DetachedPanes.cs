@@ -200,6 +200,14 @@ public partial class MainWindow : IPaneWindow, IOverNativePages
 
     private TerminalViewModel? TakeDetachedIssueflow() => _detached.FirstOrDefault(w => w.ShowsIssueflow)?.TakeIssueflow();
 
+    internal TerminalViewModel TakeWebpage() =>
+        _terminalOpen && _panes.FindIndex(m => m?.IsWebpage == true) is >= 0 and var index ? TakePane(index)
+            : TakeDetachedWebpage() ?? TerminalViewModel.ForWebpage(_vm);
+
+    private TerminalViewModel? TakeDetachedWebpage() => _detached.FirstOrDefault(w => w.ShowsWebpage)?.TakeWebpage();
+    internal bool WebpageShown => WebpageDetached || (_terminalOpen && _panes.Any(m => m?.IsWebpage == true));
+    private bool WebpageDetached => _detached.Any(w => w.ShowsWebpage);
+
     private bool IssueflowDetached => _detached.Any(w => w.ShowsIssueflow);
 
     /// <summary>The model for <paramref name="tab"/> in a detached window: the one another pane shows, which becomes empty, or a new one.</summary>

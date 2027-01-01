@@ -107,7 +107,7 @@ public sealed class TerminalPanePickerTests : IDisposable
                     t => t.IsEffectivelyVisible && t.Text == choice.Name);
                 if (choice.IsStatistics) statistics = icon;
             }
-            Assert.Equal(single ? 1 : 3, symbols.Count);
+            Assert.Equal(single ? 1 : 4, symbols.Count);
             if (single) return;
 
             // Clicking the symbol must select the row and leave the compact header text-only.
@@ -262,6 +262,9 @@ public sealed class TerminalPanePickerTests : IDisposable
             Assert.Equal("Issueflow.", choices[5].Name);
             choices.RemoveAt(5);
         }
+        Assert.Equal(PaneTabChoice.Kind.Webpage, choices[5].ItemKind);
+        Assert.Equal("Webbsida", choices[5].Name);
+        choices.RemoveAt(5);
         Assert.Equal(7, choices.Count);
         Assert.Equal(PaneTabChoice.Kind.Active, choices[0].ItemKind);
         Assert.Equal("Atlas", choices[0].Name);
@@ -1028,7 +1031,7 @@ public sealed class TerminalPanePickerTests : IDisposable
             window.OpenTerminalView(vm.Tabs[0]);
             Dispatcher.UIThread.RunJobs();
             var starts = TestTerminal.For("Cirrus").Count;
-            string Shown(int pane) => window.TerminalPaneModels[pane] is not { } m ? "empty" : m.IsShell ? "terminal" : m.IsStatistics ? "statistics" : m.IsIssueflow ? "issueflow" : m.Tab!.Name;
+            string Shown(int pane) => window.TerminalPaneModels[pane] is not { } m ? "empty" : m.IsShell ? "terminal" : m.IsStatistics ? "statistics" : m.IsIssueflow ? "issueflow" : m.IsWebpage ? "webpage" : m.Tab!.Name;
             void Press(Avalonia.Input.Key key, Avalonia.Input.PhysicalKey physical)
             {
                 window.KeyPress(key, Avalonia.Input.RawInputModifiers.Control | Avalonia.Input.RawInputModifiers.Alt, physical, null);
@@ -1047,8 +1050,12 @@ public sealed class TerminalPanePickerTests : IDisposable
             Assert.Equal("statistics", Shown(0));
             Next();
             Assert.Equal("issueflow", Shown(0));
+            Next();
+            Assert.Equal("webpage", Shown(0));
             Next(); // round, past the inactive Cirrus
             Assert.Equal(("Atlas", "Boreal"), (Shown(0), Shown(1)));
+            Previous();
+            Assert.Equal("webpage", Shown(0));
             Previous();
             Assert.Equal("issueflow", Shown(0));
             Previous();
@@ -1119,8 +1126,8 @@ public sealed class TerminalPanePickerTests : IDisposable
             var first = window.TerminalPaneModels[0];
             var third = window.TerminalPaneModels[2];
             window.TerminalViewControl.SetFocusedPane(1, focusKeyboard: true);
-            var expected = step > 0 ? new[] { "Delta", "Elara", "terminal", "empty", "statistics", "Boreal" }
-                : new[] { "statistics", "empty", "terminal", "Elara", "Delta", "Boreal" };
+            var expected = step > 0 ? new[] { "Delta", "Elara", "terminal", "empty", "statistics", "webpage", "Boreal" }
+                : new[] { "webpage", "statistics", "empty", "terminal", "Elara", "Delta", "Boreal" };
             foreach (var name in expected)
             {
                 window.KeyPress(step > 0 ? Avalonia.Input.Key.Right : Avalonia.Input.Key.Left,
@@ -1128,7 +1135,7 @@ public sealed class TerminalPanePickerTests : IDisposable
                     step > 0 ? Avalonia.Input.PhysicalKey.ArrowRight : Avalonia.Input.PhysicalKey.ArrowLeft, null);
                 Dispatcher.UIThread.RunJobs();
                 var shown = window.TerminalPaneModels[1];
-                Assert.Equal(name, shown is null ? "empty" : shown.IsShell ? "terminal" : shown.IsStatistics ? "statistics" : shown.Tab!.Name);
+                Assert.Equal(name, shown is null ? "empty" : shown.IsShell ? "terminal" : shown.IsStatistics ? "statistics" : shown.IsWebpage ? "webpage" : shown.Tab!.Name);
                 Assert.Same(shown, window.TerminalModel); // focus stays in the pane being changed
                 Assert.Same(first, window.TerminalPaneModels[0]);
                 Assert.Same(third, window.TerminalPaneModels[2]);
@@ -1172,5 +1179,40 @@ public sealed class TerminalPanePickerTests : IDisposable
             if (shell is { HasExited: false }) shell.Kill(entireProcessTree: true);
             shell?.Dispose();
         }
+    });
+
+    [Fact]
+    public void WebpageUsesOneSavedSlotAndTheLastSubmittedAddress() => UiSession.Run(() =>
+    {
+        var vm = CreateVm();
+        var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+        window.Show();
+        try
+        {
+            window.OpenTerminalView(vm.Tabs[0]);
+            Dispatcher.UIThread.RunJobs();
+            var pane = window.TerminalViewControl.PaneViews[1];
+            var picker = pane.FindControl<ComboBox>("TabSwitch")!;
+            picker.SelectedItem = picker.ItemsSource!.Cast<PaneTabChoice>().Single(c => c.IsWebpage);
+            Dispatcher.UIThread.RunJobs();
+            var web = Assert.IsType<WebpageView>(pane.FindControl<Decorator>("WebpageHost")!.Child);
+            var input = web.GetVisualDescendants().OfType<TextBox>().Single();
+            input.Text = "https://example.com/first";
+            input.Focus();
+            window.KeyPress(Avalonia.Input.Key.Enter, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Enter, null);
+            Assert.Equal("https://example.com/first", vm.Webpage.Url);
+            vm.Webpage.Open("https://example.org/next");
+            vm.Webpage.Open("file:///invalid");
+            Assert.Equal("https://example.org/next", ConfigStore.Load().WebpageUrl);
+            window.ShowPaneWebpage(0);
+            Assert.True(window.TerminalPaneModels[0]!.IsWebpage);
+            Assert.Single(window.TerminalPaneModels, m => m?.IsWebpage == true);
+            Assert.Equal(TerminalLayout.WebpageSlotId, vm.TerminalPaneTabs[0]);
+            window.CloseTerminalView();
+            window.OpenTerminalView(vm.Tabs[0]);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(window.TerminalPaneModels[0]!.IsWebpage);
+        }
+        finally { window.Close(); }
     });
 }

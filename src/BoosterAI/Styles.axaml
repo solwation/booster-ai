@@ -1652,6 +1652,9 @@
   <Style Selector="Path.pane-choice.empty">
     <Setter Property="Data" Value="M3.5,2.5 H12.5 Q14.5,2.5 14.5,4.5 V11.5 Q14.5,13.5 12.5,13.5 H3.5 Q1.5,13.5 1.5,11.5 V4.5 Q1.5,2.5 3.5,2.5 Z" />
   </Style>
+  <Style Selector="Path.pane-choice.webpage">
+    <Setter Property="Data" Value="M1,8 A7,7 0 1 0 15,8 A7,7 0 1 0 1,8 M1,8 H15 M8,1 C4,4 4,12 8,15 C12,12 12,4 8,1" />
+  </Style>
   <Style Selector="Path.pane-choice.statistics">
     <Setter Property="Data" Value="M1.5,14 H14.5 M3.5,11 V7.5 M8,11 V2 M12.5,11 V5" />
   </Style>

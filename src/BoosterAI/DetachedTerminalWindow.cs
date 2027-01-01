@@ -153,6 +153,7 @@ internal sealed class DetachedTerminalWindow : ZoomableWindow, IPaneWindow, IOve
         };
         View.PaneClearRequested += index => SetPane(index, null);
         View.StatisticsRequested += index => SetPane(index, TerminalViewModel.ForStatistics(_vm, sample: false));
+        View.WebpageRequested += index => ShowWebpage(index);
         View.IssueflowRequested += ShowIssueflow;
         View.ShellRequested += ShowShell;
         View.PaneMoveRequested += SwapPanes;
@@ -362,6 +363,16 @@ internal sealed class DetachedTerminalWindow : ZoomableWindow, IPaneWindow, IOve
         else SetPane(index, _main.TakeIssueflow());
     }
 
+    internal bool ShowsWebpage => _panes.Any(m => m?.IsWebpage == true);
+    internal TerminalViewModel? TakeWebpage() => Take(_panes.FindIndex(m => m?.IsWebpage == true));
+
+    private void ShowWebpage(int index, bool keepShell = false)
+    {
+        if (_panes.FindIndex(m => m?.IsWebpage == true) is >= 0 and var other) SwapPanes(other, index);
+        else SetPane(index, _main.TakeWebpage(), keepShell);
+    }
+
+
     internal bool ShowsIssueflow => _panes.Any(m => m?.IsIssueflow == true);
 
     /// <summary>#773: hands over the pane that shows Issueflow; the window closes when nothing is left in it.</summary>
@@ -397,8 +408,11 @@ internal sealed class DetachedTerminalWindow : ZoomableWindow, IPaneWindow, IOve
         var current = _panes[index];
         var tabs = _main.TerminalTabsFor(_panes).Where(t => t == current?.Tab || !_main.IsShownInAnyWindow(t)).ToList();
         var choices = PaneTabChoice.BuildChoices(tabs, [], includeEmpty: _layout.IsMulti).Where(c => c.IsActive || !tabsOnly).ToList();
+        if (_main.WebpageShown && current?.IsWebpage != true)
+            choices.RemoveAll(c => c.IsWebpage);
         if (PaneTabChoice.Step(choices, current, step) is not { } choice || choice.Matches(current)) return;
         if (choice.Tab is { } tab) SwitchPane(index, tab, keepShell: true);
+        else if (choice.IsWebpage) ShowWebpage(index, keepShell: true);
         else if (choice.IsStatistics) SetPane(index, TerminalViewModel.ForStatistics(_vm, sample: false), keepShell: true);
         else if (choice.IsEmpty) SetPane(index, null, keepShell: true);
         else ShowShell(index, PaneShellSession.Choices[0], restart: false);

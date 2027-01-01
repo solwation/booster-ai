@@ -91,7 +91,7 @@
                   <Panel>
                     <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,2" IsVisible="{Binding IsDivider}" />
                     <Grid ColumnDefinitions="16,*" ColumnSpacing="7" IsVisible="{Binding IsSpecial}">
-                      <Path IsVisible="{Binding !IsIssueflow}" Classes="pane-choice" Classes.shell="{Binding IsShell}" Classes.empty="{Binding IsEmpty}" Classes.statistics="{Binding IsStatistics}"
+                      <Path IsVisible="{Binding !IsIssueflow}" Classes="pane-choice" Classes.shell="{Binding IsShell}" Classes.empty="{Binding IsEmpty}" Classes.statistics="{Binding IsStatistics}" Classes.webpage="{Binding IsWebpage}"
                             Width="16" Height="16" VerticalAlignment="Center" Stroke="{DynamicResource MutedBrush}"
                             StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round" IsHitTestVisible="False" />
                       <!-- Issueflow favicon, solwation/github-dashboard/public/favicon.svg (MIT). -->
@@ -279,6 +279,7 @@
               <DataTemplate x:DataType="local:PaneStatistics"><local:PaneStatisticsView /></DataTemplate>
             </ContentControl.ContentTemplate>
           </ContentControl>
+          <Decorator x:Name="WebpageHost" IsVisible="{Binding IsWebpage, FallbackValue=False}" />
           <Decorator x:Name="IssueflowHost" IsVisible="{Binding IsIssueflow, FallbackValue=False}" />
           <!-- Blend inactive content toward the terminal background in either theme. Never intercept selection or clicks. -->
           <Border x:Name="InactiveShade" Classes="pane-inactive-shade" IsHitTestVisible="False"
