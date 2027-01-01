@@ -1,12 +1,12 @@
-version: 0.139.1
-previous: v0.139.0
-sv: Kvotgrafen filtrerar korta dippar och visar riktiga återställningar även i sparad historik.
-en: Quota charts filter brief dips and keep real resets visible, including in saved history.
-feature: 803
-title.sv: Färre falska fall till noll i kvotgrafen
-title.en: Fewer false drops to zero in quota charts
-howto.sv: Öppna Statistik och följ Användning över tid. En kort dipp försvinner om nästa mätning återgår till samma nivå eller högre inom 15 minuter i samma kvotperiod.
-howto.en: Open Statistics and check Usage over time. An isolated dip disappears if the next reading reaches the previous level or higher within 15 minutes in the same quota window.
-image: releases/0.139.1/usage.png
-docs: DETAILS.md#usage-history
-topic: usage-history
+version: 0.140.0
+previous: v0.139.1
+sv: Öppna en webbsida bredvid terminalen i Windows. BoosterAI minns din senaste adress till nästa start.
+en: Open a webpage beside your terminal on Windows. BoosterAI remembers the last address across restarts.
+feature: 804
+title.sv: Öppna en webbsida i en ruta
+title.en: Open a webpage in a pane
+howto.sv: Välj Webbsida i en layout med flera rutor. Skriv en HTTP- eller HTTPS-adress och tryck på Enter. Välj Webbsida i en annan ruta för att flytta sidan dit. Kräver Windows med WebView2.
+howto.en: Choose Webpage in a multi-pane layout. Enter an HTTP or HTTPS address and press Enter. Choose Webpage in another pane to move the page there. Requires Windows with WebView2.
+image: releases/0.140.0/webpage.png
+docs: DETAILS.md#webpage-pane
+topic: webpage

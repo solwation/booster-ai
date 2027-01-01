@@ -1,6 +1,37 @@
 {
   "releases": [
     {
+      "version": "0.140.0",
+      "date": "2027-01-01",
+      "previous": "0.139.1",
+      "summary": {
+        "sv": "Öppna en webbsida bredvid terminalen i Windows. BoosterAI minns din senaste adress till nästa start.",
+        "en": "Open a webpage beside your terminal on Windows. BoosterAI remembers the last address across restarts."
+      },
+      "features": [
+        {
+          "issue": 804,
+          "title": {
+            "sv": "Öppna en webbsida i en ruta",
+            "en": "Open a webpage in a pane"
+          },
+          "howto": {
+            "sv": "Välj Webbsida i en layout med flera rutor. Skriv en HTTP- eller HTTPS-adress och tryck på Enter. Välj Webbsida i en annan ruta för att flytta sidan dit. Kräver Windows med WebView2.",
+            "en": "Choose Webpage in a multi-pane layout. Enter an HTTP or HTTPS address and press Enter. Choose Webpage in another pane to move the page there. Requires Windows with WebView2."
+          },
+          "docs": "DETAILS.md#webpage-pane",
+          "topic": "webpage",
+          "image": {
+            "sv": "releases/0.140.0/webpage.png",
+            "en": "releases/0.140.0/webpage.png"
+          }
+        }
+      ],
+      "changes": [
+        "Open one remembered webpage in a terminal pane with a separate WebView2 profile (#804)"
+      ]
+    },
+    {
       "version": "0.139.1",
       "date": "2027-01-01",
       "previous": "0.139.0",
