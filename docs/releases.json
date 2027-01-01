@@ -1,6 +1,38 @@
 {
   "releases": [
     {
+      "version": "0.139.1",
+      "date": "2027-01-01",
+      "previous": "0.139.0",
+      "summary": {
+        "sv": "Kvotgrafen filtrerar korta dippar och visar riktiga återställningar även i sparad historik.",
+        "en": "Quota charts filter brief dips and keep real resets visible, including in saved history."
+      },
+      "features": [
+        {
+          "issue": 803,
+          "title": {
+            "sv": "Färre falska fall till noll i kvotgrafen",
+            "en": "Fewer false drops to zero in quota charts"
+          },
+          "howto": {
+            "sv": "Öppna Statistik och följ Användning över tid. En kort dipp försvinner om nästa mätning återgår till samma nivå eller högre inom 15 minuter i samma kvotperiod.",
+            "en": "Open Statistics and check Usage over time. An isolated dip disappears if the next reading reaches the previous level or higher within 15 minutes in the same quota window."
+          },
+          "docs": "DETAILS.md#usage-history",
+          "topic": "usage-history",
+          "image": {
+            "sv": "releases/0.139.1/usage.png",
+            "en": "releases/0.139.1/usage.png"
+          }
+        }
+      ],
+      "changes": [
+        "Filter isolated quota dips and avoid false resets within a window (#803)",
+        "Pin Orchestra v0.22.1"
+      ]
+    },
+    {
       "version": "0.139.0",
       "date": "2027-01-01",
       "previous": "0.138.0",
