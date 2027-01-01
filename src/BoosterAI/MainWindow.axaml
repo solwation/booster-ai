@@ -19,10 +19,19 @@
     the window has divided by the zoom (never below the 100 % minimum window size) and then scaled, and scrolls instead of
     being clipped when the scaled content is larger than the window. The list keeps its own ScrollViewer inside.
   -->
-  <Border Padding="28,3,28,20">
+  <Border Padding="6,3,6,6">
   <!-- #350: a click on a row's status or usage meters shows the usage detail view in place of the main page (MainWindow.UsageDetail.cs). -->
   <Panel>
-  <Panel x:Name="Workspace" Margin="0,19,0,0">
+  <Panel x:Name="Workspace" Classes.terminal="{Binding #TerminalPage.IsVisible}" Classes.receipt="{Binding !!AnswerReceipts.Count}" Classes.summary="{Binding AssistantMonitor}">
+    <!-- Keep the status line stable while terminals run. Temporary notices must not reflow the PTY. -->
+    <Panel.Styles>
+      <Style Selector="Panel#Workspace">
+        <Setter Property="Margin" Value="0,3,0,0" />
+      </Style>
+      <Style Selector="Panel#Workspace.terminal, Panel#Workspace.receipt, Panel#Workspace.summary">
+        <Setter Property="Margin" Value="0,19,0,0" />
+      </Style>
+    </Panel.Styles>
   <Grid x:Name="MainPage" RowDefinitions="Auto,Auto,Auto,*,Auto">
 
     <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto" Margin="0,0,0,20">
@@ -852,13 +861,13 @@
   </Panel>
   <!-- #527: the boost question floats above the bottom controls on every page. -->
   <local:BoostOfferView x:Name="BoostCard" DataContext="{Binding BoostOffer}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}"
-                        HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-12,64" />
+                        HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,64" />
   <!-- #716: expanding the status strip must never resize a terminal. -->
   <local:MonitorToastView x:Name="MonitorToast" IsVisible="{Binding ShowMonitorStrip}" MaxWidth="960" VerticalAlignment="Top" />
   <!-- #468: the update window over the whole main window (the negative margin covers the page padding). The dimmed pages behind it
        are disabled while it is open (MainWindow.SystemUpdate.cs); it asks for confirmation, shows the phases, live output and
        outcome, and closes only on Cancel before the run or Close after it, never while a part runs. -->
-  <Grid x:Name="SystemUpdateWindow" Margin="-28,-3,-28,-20" Background="{DynamicResource ScrimBrush}"
+  <Grid x:Name="SystemUpdateWindow" Margin="-6,-3,-6,-6" Background="{DynamicResource ScrimBrush}"
         IsVisible="{Binding SystemUpdate.IsWindowOpen}">
     <Border x:Name="SystemUpdateCard" Classes="modal-card" Focusable="True" HorizontalAlignment="Center" VerticalAlignment="Center"
             Width="600" Margin="24" AutomationProperties.Name="{Binding SystemUpdate.WindowTitle}">

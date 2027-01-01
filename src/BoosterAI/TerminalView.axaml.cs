@@ -183,15 +183,18 @@ public partial class TerminalView : UserControl
     /// <summary>The area this view can get when its window grows for a layout (#764); null when the window keeps its size.</summary>
     internal Func<Size>? GrowsTo { get; init; }
 
+    private double StatusInset => Detached ? 0 : TerminalLayout.StatusInset;
+
     /// <summary>Available area (DIPs) inside this view (falls back to parent/window zoomed layout size when hidden or before first layout pass).</summary>
     internal Size AvailableSize()
     {
         if (IsVisible && Bounds.Size is { Width: > 0, Height: > 0 } own) return own;
-        if (Parent is Visual { Bounds.Size: { Width: > 0, Height: > 0 } parent }) return parent;
+        // Before opening, the dashboard may still use the space reserved for terminal notices.
         if (TopLevel.GetTopLevel(this) is ZoomableWindow { ZoomLayoutSize: { Width: > 0, Height: > 0 } layout })
-            return new Size(Math.Max(0, layout.Width - TerminalLayout.WindowHorizontalPadding), Math.Max(0, layout.Height - TerminalLayout.WindowVerticalPadding));
+            return new Size(Math.Max(0, layout.Width - TerminalLayout.WindowHorizontalPadding), Math.Max(0, layout.Height - TerminalLayout.WindowVerticalPadding - StatusInset));
+        if (Parent is Visual { Bounds.Size: { Width: > 0, Height: > 0 } parent }) return parent;
         if (TopLevel.GetTopLevel(this) is { ClientSize: { Width: > 0, Height: > 0 } client })
-            return new Size(Math.Max(0, client.Width - TerminalLayout.WindowHorizontalPadding), Math.Max(0, client.Height - TerminalLayout.WindowVerticalPadding));
+            return new Size(Math.Max(0, client.Width - TerminalLayout.WindowHorizontalPadding), Math.Max(0, client.Height - TerminalLayout.WindowVerticalPadding - StatusInset));
         return default;
     }
 
@@ -793,7 +796,7 @@ public partial class TerminalView : UserControl
         return TerminalLayout.All.Select(spec =>
         {
             var fits = TerminalLayout.Fits(spec, size, cellW, cellH);
-            var minWin = TerminalLayout.MinWindowSize(spec, cellW, cellH);
+            var minWin = TerminalLayout.MinWindowSize(spec, cellW, cellH, StatusInset);
             return new TerminalLayoutChoice(spec, fits, spec.Id == _effectiveLayout.Id, spec.Id == _preferredLayoutId, minWin,
                 spec == firstPortrait ? Loc.Get("terminal.layout.group.portrait") : null);
         }).ToList();

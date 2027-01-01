@@ -2148,7 +2148,7 @@ public sealed class AssistantMonitorTests : IDisposable
         MonitorToastView.Animate = motion;
         var vm = new MainViewModel(new AppConfig
         {
-            CheckForUpdates = false, Tabs = [new() { Name = "Atlas", Directory = "/srv/atlas", Enabled = true }],
+            CheckForUpdates = false, AssistantMonitor = true, Tabs = [new() { Name = "Atlas", Directory = "/srv/atlas", Enabled = true }],
         });
         var window = new MainWindow(vm) { Width = 900, Height = 380 };
         try

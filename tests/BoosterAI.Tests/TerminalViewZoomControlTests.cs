@@ -46,11 +46,18 @@ public sealed class TerminalViewZoomControlTests : IDisposable
         window.Show();
         try
         {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var workspace = window.FindControl<Panel>("Workspace")!;
+            Assert.Equal(new Size(1788, 988), workspace.Bounds.Size);
+            var expected = new Size(1788, 972);
+            Assert.Equal(expected, window.TerminalViewControl.AvailableSize());
             window.OpenTerminalView(tab);
             if (!single) vm.ShowSampleMonitor(compact: true);
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
             var view = window.TerminalViewControl;
+            Assert.Equal(expected, view.Bounds.Size);
             Assert.Null(view.FindControl<StackPanel>("TerminalZoomControl"));
             Assert.Equal(single ? 1 : 4, view.PaneViews.Count);
             var focus = window.FocusManager!.GetFocusedElement();

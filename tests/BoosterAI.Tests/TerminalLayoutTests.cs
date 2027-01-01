@@ -103,7 +103,7 @@ public sealed class TerminalLayoutTests : IDisposable
         Assert.True(TerminalLayout.Fits(TerminalLayout.Single, new Size(0, 0), cellW, cellH));
         Assert.True(TerminalLayout.Fits(TerminalLayout.Single, new Size(300, 200), cellW, cellH));
 
-        // Default 1100x560 window -> TerminalView area ~1044x518: only single fits.
+        // Default 1100x560 window -> TerminalView area ~1088x532: only single fits.
         var small = new Size(1044, 518);
         Assert.True(TerminalLayout.Fits(TerminalLayout.Single, small, cellW, cellH));
         Assert.False(TerminalLayout.Fits(TerminalLayout.SplitH, small, cellW, cellH));

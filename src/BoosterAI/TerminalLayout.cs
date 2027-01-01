@@ -54,8 +54,9 @@ public static class TerminalLayout
     /// <summary>Vertical chrome outside the pane grid in multi-pane mode: compact top bar + bottom margin (px, #405 removed bottom hint line).</summary>
     public const double OuterVerticalChrome = 42;
 
-    /// <summary>Outer padding around TerminalView inside MainWindow (Border Padding="28,22,28,20"), used to express minimum window sizes.</summary>
-    public const double WindowHorizontalPadding = 56, WindowVerticalPadding = 42;
+    /// <summary>Window edges in DIPs. MainWindow also reserves a stable line above the terminal for status and answer receipts.</summary>
+    public const double WindowEdge = 6, WindowHorizontalPadding = 2 * WindowEdge, WindowVerticalPadding = 2 * WindowEdge;
+    public const double StatusInset = 16;
 
     public static readonly TerminalLayoutSpec Single = new(SingleId, "terminal.layout.single", 1, 1, [new(0, 0)]);
     public static readonly TerminalLayoutSpec SplitH = new(SplitHId, "terminal.layout.splitH", 2, 1, [new(0, 0), new(1, 0)]);
@@ -96,10 +97,10 @@ public static class TerminalLayout
     }
 
     /// <summary>Approximate minimum main-window client size (at 100 % zoom) for the disabled-item explanation.</summary>
-    public static Size MinWindowSize(TerminalLayoutSpec layout, double cellWidth, double cellHeight)
+    public static Size MinWindowSize(TerminalLayoutSpec layout, double cellWidth, double cellHeight, double statusInset = 0)
     {
         var view = MinViewSize(layout, cellWidth, cellHeight);
-        return !layout.IsMulti ? default : new Size(view.Width + WindowHorizontalPadding, view.Height + WindowVerticalPadding);
+        return !layout.IsMulti ? default : new Size(view.Width + WindowHorizontalPadding, view.Height + WindowVerticalPadding + statusInset);
     }
 
     /// <summary>Whether <paramref name="layout"/> fits inside <paramref name="viewSize"/> (<see cref="Single"/> always fits).</summary>
