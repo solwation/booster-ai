@@ -16,18 +16,49 @@ public sealed record MirrorHeader(string Stream, long Base, int Cols, int Rows, 
     /// <summary>The header's fixed length: ASCII "key=value" fields after "bs-screen 1", padded with spaces and ending in a line feed.</summary>
     public const int Length = 128;
 
+    private static readonly string ProtocolText = TabMirror.Protocol.ToString(CultureInfo.InvariantCulture);
+
     public static MirrorHeader? Parse(ReadOnlySpan<byte> line)
     {
         if (line.Length < Length || line[Length - 1] != (byte)'\n') return null;
-        var parts = Encoding.ASCII.GetString(line[..(Length - 1)]).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length < 2 || parts[0] != "bs-screen" || parts[1] != TabMirror.Protocol.ToString(CultureInfo.InvariantCulture)) return null;
-        var v = parts.Skip(2).Select(p => p.Split('=', 2)).Where(kv => kv.Length == 2).GroupBy(kv => kv[0]).ToDictionary(g => g.Key, g => g.Last()[1]);
-        static long? Num(Dictionary<string, string> v, string k) =>
-            v.TryGetValue(k, out var s) && long.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
-        if (!v.TryGetValue("stream", out var stream) || stream.Length == 0 || Num(v, "base") is not { } b
-            || Num(v, "cols") is not { } cols || Num(v, "rows") is not { } rows || cols > int.MaxValue || rows > int.MaxValue) return null;
-        var token = v.GetValueOrDefault("redraw");
-        return new(stream, b, (int)cols, (int)rows, v.GetValueOrDefault("held") == "1", token is null or "-" ? null : token, Num(v, "at") ?? 0);
+        // A fresh mirror reads this line on every attachment check, even for an idle tab.
+        // Keep the fields on the stack and copy only the strings the header retains (#807).
+        Span<char> buffer = stackalloc char[Length - 1];
+        Encoding.ASCII.GetChars(line[..(Length - 1)], buffer);
+        ReadOnlySpan<char> text = buffer;
+        string? stream = null;
+        string? token = null;
+        long? offset = null;
+        int? cols = null, rows = null;
+        long at = 0;
+        var held = false;
+        Span<Range> words = stackalloc Range[Length / 2]; // even single-character fields need a separator
+        var count = text.Split(words, ' ', StringSplitOptions.RemoveEmptyEntries);
+        if (count < 2 || text[words[0]] is not "bs-screen" || !text[words[1]].SequenceEqual(ProtocolText)) return null;
+        foreach (var range in words[2..count])
+        {
+            var word = text[range];
+            var separator = word.IndexOf('=');
+            if (separator < 0) continue;
+            var value = word[(separator + 1)..];
+            switch (word[..separator])
+            {
+                case "stream": stream = value.ToString(); break;
+                case "base": offset = Number(value); break;
+                case "cols": cols = Dimension(value); break;
+                case "rows": rows = Dimension(value); break;
+                case "held": held = value is "1"; break;
+                case "redraw": token = value is "-" ? null : value.ToString(); break;
+                case "at": at = Number(value) ?? 0; break;
+            }
+        }
+        return string.IsNullOrEmpty(stream) || offset is null || cols is null || rows is null
+            ? null : new(stream, offset.Value, cols.Value, rows.Value, held, token, at);
+
+        static long? Number(ReadOnlySpan<char> value) =>
+            long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
+        static int? Dimension(ReadOnlySpan<char> value) =>
+            int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
     }
 
     /// <summary>The line as bs_pty writes it (tests and documentation; BoosterAI never writes the screen file).</summary>
@@ -138,6 +169,7 @@ public sealed class TabMirror(string directory, string id) : IDisposable
     // still open by name and need no persistent handle. Serialize seeks without blocking control writes.
     private readonly object _readGate = new();
     private FileStream? _reader;
+    private FileInfo? _screenInfo;
     // Fetching FileStream.SafeFileHandle synchronizes the OS position. Do it only when opening.
     private Microsoft.Win32.SafeHandles.SafeFileHandle? _handle;
     private byte[]? _identity;
@@ -200,7 +232,7 @@ public sealed class TabMirror(string directory, string id) : IDisposable
         // file had been quiet for a while before that read, so a header field rewritten in place within a coarse timestamp is not missed.
         if (from is { } here && _idle is { } idle && here == idle.Next)
         {
-            var info = new FileInfo(_screen);
+            var info = ScreenInfo();
             if (info.Length == idle.Length && info.LastWriteTimeUtc == idle.Written)
             {
                 data ??= [];
@@ -240,9 +272,17 @@ public sealed class TabMirror(string directory, string id) : IDisposable
     private volatile IdleRead? _idle;
     private static readonly TimeSpan QuietFor = TimeSpan.FromSeconds(2);
 
+    // Only accessed under _readGate. Refresh on every check, including after a rename.
+    private FileInfo ScreenInfo()
+    {
+        var info = _screenInfo ??= new FileInfo(_screen);
+        info.Refresh();
+        return info;
+    }
+
     private void RememberIdle(MirrorPosition next, MirrorHeader header)
     {
-        var info = new FileInfo(_screen);
+        var info = ScreenInfo();
         _idle = info.LastWriteTimeUtc is var written && DateTime.UtcNow - written > QuietFor ? new IdleRead(next, info.Length, written, header) : null;
     }
 

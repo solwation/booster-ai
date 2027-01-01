@@ -91,6 +91,15 @@ public sealed class TabMirrorTests(Xunit.Abstractions.ITestOutputHelper output) 
         Assert.Equal(idle.Header, again.Header);
         Assert.True(allocated < 500, $"an idle read allocated {allocated} bytes");
 
+        // A terminal view supplies its own buffer. Rechecking an unchanged screen
+        // should not create a fresh FileInfo for every pane on every frame (#807).
+        var piece = new byte[1024];
+        for (var i = 0; i < 20; i++) mirror.Read(idle.Next, piece);
+        before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 100; i++) mirror.Read(idle.Next, piece);
+        allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(allocated < 4096, $"100 idle polls allocated {allocated} bytes");
+
         // New output (a longer file) is read as before.
         File.AppendAllText(screen, " more");
         var more = mirror.Read(again.Next)!;
@@ -151,6 +160,20 @@ public sealed class TabMirrorTests(Xunit.Abstractions.ITestOutputHelper output) 
         Assert.Null(MirrorHeader.Parse(Encoding.ASCII.GetBytes(line.Replace("bs-screen 1", "bs-screen 2"))));
         Assert.Null(MirrorHeader.Parse(Encoding.ASCII.GetBytes(line)[..100]));
         Assert.Null(MirrorHeader.Parse(Encoding.ASCII.GetBytes(line.Replace("cols=120", "cols=abc"))));
+    }
+
+    [Fact]
+    public void HeaderParserKeepsTheLastFieldAndToleratesExtensions()
+    {
+        static MirrorHeader? Parse(string fields) =>
+            MirrorHeader.Parse(Encoding.ASCII.GetBytes(("  bs-screen  1  " + fields).PadRight(MirrorHeader.Length - 1) + "\n"));
+
+        const string required = "rows=30 stream=abc  cols=100 base=0";
+        Assert.Equal(new MirrorHeader("abc", 0, 120, 30, true, "aa", 0),
+            Parse(required + " extension=a=b ignored held=1 cols=120 redraw=aa at=bad"));
+        Assert.Null(Parse(required + " stream="));
+        Assert.Null(Parse(required + " rows=2147483648"));
+        Assert.Null(Parse(required + " base=-1"));
     }
 
     private static void Screen(string path, MirrorHeader header, string data) =>
