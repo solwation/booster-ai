@@ -226,8 +226,8 @@ public class SettingsGeneralTests : IDisposable
             {
                 w.ShowGeneral(page);
                 Settle(w);
-                // 640 − 2 × 28 window margin − 168 navigation − 24 gap: the zoomed window is laid out as the unzoomed minimum.
-                if (page == 0 && Math.Abs(w.GeneralPages.Bounds.Width - 392) > 1) found.Add($"laid out {w.GeneralPages.Bounds.Width:0} wide, not 392");
+                // 640 − 2 × 12 window margin − 168 navigation − 24 gap: the zoomed window is laid out as the unzoomed minimum.
+                if (page == 0 && Math.Abs(w.GeneralPages.Bounds.Width - 424) > 1) found.Add($"laid out {w.GeneralPages.Bounds.Width:0} wide, not 424");
                 var scroll = (ScrollViewer)w.GeneralPages.Children[page];
                 var right = scroll.Viewport.Width + 0.5;
                 foreach (var c in scroll.GetVisualDescendants().OfType<Control>().Where(c => c.IsEffectivelyVisible && c is TextBlock or CheckBox or ComboBox or NumericUpDown or Slider))
