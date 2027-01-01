@@ -1,6 +1,38 @@
 {
   "releases": [
     {
+      "version": "0.140.1",
+      "date": "2027-01-01",
+      "previous": "0.140.0",
+      "summary": {
+        "sv": "Flikar delar inte längre skrivlås. Om flikstatus fastnar kontrollerar BoosterAI om WSL svarar.",
+        "en": "Tabs now write independently. BoosterAI checks whether WSL responds if tab status stops updating."
+      },
+      "features": [
+        {
+          "issue": 805,
+          "title": {
+            "sv": "Kontrollera WSL när flikarna slutar svara",
+            "en": "Check WSL when tabs stop responding"
+          },
+          "howto": {
+            "sv": "Gå till huvudsidan om inmatningen stannar. Om WSL-kontrollen misslyckas väljer du Försök igen eller Kopiera diagnostik. Starta om WSL avslutar alla WSL-sessioner och kräver bekräftelse.",
+            "en": "If typing stops, return to the main page. If the WSL check fails, choose Try again or Copy diagnostics. Restart WSL ends all WSL sessions and requires confirmation."
+          },
+          "docs": "DETAILS.md#wsl-check-before-a-start",
+          "topic": "wsl-recovery",
+          "image": {
+            "sv": "releases/0.140.1/recovery-en.png",
+            "en": "releases/0.140.1/recovery-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Isolate terminal control writes and check WSL when tab polling stalls (#805)",
+        "Pin shared Orchestra v0.23.1"
+      ]
+    },
+    {
       "version": "0.140.0",
       "date": "2027-01-01",
       "previous": "0.139.1",
