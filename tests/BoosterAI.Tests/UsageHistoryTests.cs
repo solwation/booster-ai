@@ -253,6 +253,46 @@ public class UsageHistoryTests : IDisposable
         Assert.Equal([T0.AddHours(1)], fixedRange.Starts);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(48)]
+    public void OneDipThatRecoversInTheSameWindowIsNotAResetOrNewUsage(double low)
+    {
+        var t = U(T0);
+        var end = t + 3600;
+        UsageSample[] samples = [new(t, 49, end), new(t + 60, low, end, W: 12),
+            new(t + 90, W: 13), new(t + 180, 50, end)];
+        var curve = UsageChartModel.Curve(samples, UsageKind.Session, T0.AddMinutes(3));
+        Assert.Equal([49d, 50d], curve.Select(p => p.Used));
+        Assert.Equal(49, UsageChartModel.ValueAt(curve, T0.AddMinutes(1)));
+        Assert.Empty(UsageChartModel.ResetTimes(curve));
+        Assert.Equal(1, Assert.Single(UsageChartModel.Consumption(samples, UsageKind.Session)).Used);
+        Assert.Equal(12, UsageChartModel.Curve(samples, UsageKind.Week, T0.AddMinutes(3))[0].Used);
+    }
+
+    [Fact]
+    public void KeepCorrectionsAndUnconfirmedZerosWithoutInventingAReset()
+    {
+        var t = U(T0);
+        var end = t + 7200;
+        UsageSample[] samples = [new(t, 49, end), new(t + 60, 48, end), new(t + 120, 0, end)];
+        var curve = UsageChartModel.Curve(samples, UsageKind.Session, T0.AddMinutes(2));
+        Assert.Equal([49d, 48d, 0d], curve.Select(p => p.Used));
+        Assert.Empty(UsageChartModel.ResetTimes(curve));
+        Assert.Contains(UsageChartModel.Curve([.. samples, new(t + 1800, 50, end)], UsageKind.Session,
+            T0.AddMinutes(30)), point => point.Used == 0);
+    }
+
+    [Fact]
+    public void AQuickRecoveryInANewWindowDoesNotHideTheReset()
+    {
+        var t = U(T0);
+        UsageSample[] samples = [new(t, 12, t + 60), new(t + 60, 0, t + 18060), new(t + 180, 13, t + 18060)];
+        var curve = UsageChartModel.Curve(samples, UsageKind.Session, T0.AddMinutes(3));
+        Assert.Equal([T0.AddMinutes(1)], UsageChartModel.ResetTimes(curve));
+        Assert.Equal(0, UsageChartModel.ValueAt(curve, T0.AddMinutes(2)));
+    }
+
     [Fact]
     public void AResetIsADropToZeroAtItsResetTimeNotAFallInUse()
     {

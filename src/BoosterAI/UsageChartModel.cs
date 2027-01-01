@@ -59,7 +59,7 @@ public sealed record UsageChartData(DateTimeOffset From, DateTimeOffset To, IRea
 /// Turns an account's <see cref="UsageSeries"/> into chart data (#349). Pure: the caller passes <c>now</c> and, when it wants a fixed
 /// range (the full-screen view of #350), <c>from</c>/<c>to</c>; without them <see cref="ChooseSpan"/> fits the range to the data.
 /// A window's reset is a drop to 0 at its reset time, never a fall in use: the level stays until the reset, starts again at 0 and
-/// rises to the next reading. A curve continues at its last level until now while its window runs (the level cannot fall before).
+/// rises to the next reading. A curve continues at its last level until now while its window runs.
 /// </summary>
 public static class UsageChartModel
 {
@@ -97,6 +97,31 @@ public static class UsageChartModel
         return new UsageChartData(start, end, lines, starts, Burn(series.Samples, now));
     }
 
+    // #803: ignore a single stale reading when the next report for this same quota
+    // recovers within one normal history interval. Keep the raw history and pending dips.
+    private static IEnumerable<UsageSample> Readings(IReadOnlyList<UsageSample> samples, UsageKind kind)
+    {
+        (double? Used, long? Reset) previous = default;
+        for (var i = 0; i < samples.Count; i++)
+        {
+            var sample = samples[i];
+            var current = sample.Of(kind);
+            if (current.Used is not { } used) continue;
+            if (previous is ({ } level, { } end) && used < level && sample.T < end
+                && (current.ResetsAt == end || current.ResetsAt is null && used == 0))
+            {
+                var j = i + 1;
+                while (j < samples.Count && samples[j].Of(kind).Used is null) j++;
+                if (j < samples.Count && samples[j].T < end
+                    && samples[j].T - sample.T <= UsageHistory.UnchangedInterval.TotalSeconds
+                    && samples[j].Of(kind) is ({ } next, var reset) && reset == end && next >= level)
+                    continue;
+            }
+            previous = current;
+            yield return sample;
+        }
+    }
+
     /// <summary>
     /// The points of one window's curve up to <paramref name="now"/>, with each reset as a vertical drop to 0 (see the class summary).
     /// </summary>
@@ -104,7 +129,7 @@ public static class UsageChartModel
     {
         var points = new List<UsagePoint>();
         (double Used, long? Reset, long T)? prev = null;
-        foreach (var s in samples)
+        foreach (var s in Readings(samples, kind))
         {
             if (s.Of(kind) is not ({ } used, var reset)) continue;
             if (prev is { } p && ResetBetween(p.Used, p.Reset, p.T, used, reset, s.T) is { } at)
@@ -135,6 +160,8 @@ public static class UsageChartModel
     public static long? ResetBetween(double prevUsed, long? prevReset, long prevT, double used, long? reset, long t)
     {
         if (prevReset is { } r && r <= t && r != reset) return Math.Max(r, prevT);
+        // A correction within a known, unexpired window is not a new window.
+        if (prevReset is { } end && end > t && reset == end) return null;
         if (used < prevUsed - ResetDrop && (prevReset is null || reset is null || reset == prevReset || reset > prevReset)) return t;
         return null;
     }
@@ -144,7 +171,7 @@ public static class UsageChartModel
     {
         var result = new List<(long, double)>();
         (double Used, long? Reset, long T)? prev = null;
-        foreach (var s in samples)
+        foreach (var s in Readings(samples, kind))
         {
             if (s.Of(kind) is not ({ } used, var reset)) continue;
             if (prev is { } p)
