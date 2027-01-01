@@ -64,14 +64,15 @@ means the shared rules apply unchanged.
 | Repository and coordination | `solwation/dirigenten-och-orkestern` only; its open issues are the queue, there is no separate status issue. Cross-project boundaries: none; the core stays free of project details |
 | Excluded and session labels | Issues labelled `user question` are skipped until answered; no other exclusions. Session ID `<host>-<model>-<YYYYMMDD>[<suffix>]` (project short name omitted: one repository), label prefix `orkester: `; the session label follows the core default (removed at closure, deleted from the repository at session end; a label an ended session left behind is deleted by a later conductor on the core's proof) |
 | Trusted authors and acceptance | Core default ([trust](ORCHESTRA.md#trust-issue-authors-and-content)): write access (`OWNER`, `MEMBER`, `COLLABORATOR`); acceptance by a maintainer's comment or the `accepted` label added by a maintainer. The repository is public: field reports from other accounts wait for acceptance, and the `documentation` label the field-report template applies is not acceptance |
-| Claims, races, expiry, handover | Core default: `orkester:` claims active work and retains documented integration ownership for finished handoffs; never take over active work or a waiting handoff |
+| Claims, races, expiry, handover | Core default: `orkester:` claims active work and retains documented integration ownership for finished handoffs; a session silent for 4 hours loses both ([takeover](COORDINATION.md#take-over-a-silent-claim)) |
 | Integration queue and recovery | Handoff comment on the issue plus private session checkpoint: integration owner, branch/checkout, revision, evidence and next action; conductor reconciles at every queue check |
 | Capacity | `auto (ceiling 2)`: `python3 scripts/capacity.py --ceiling 2` before every new dispatch, default thresholds and fallback; at most two active agents including the conductor; its implementation or active integration counts as a slot and is allowed for small cohesive changes. Integration-ready waits and parent summaries use no slot. No expensive shared verification (no browser/e2e/device runs) |
 | Isolation | No servers or ports. In Claude Code, give a worker its own checkout with the Agent tool's `isolation: "worktree"`, which creates it under `.claude/worktrees/` (git-ignored here); the worker writes the claim marker first, since the tool creates the checkout |
 | Worktree root and cleanup | Core default: `workingtree/` in this checkout, ignored by `.gitignore`; Agent-tool checkouts live in `.claude/worktrees/`, also ignored. Claude Code removes an unchanged `isolation: "worktree"` checkout itself; the conductor removes the rest after closure and prunes leftover worktrees of this repository at drain and startup over both roots with `scripts/prune-worktrees.sh workingtree .claude/worktrees` (add `--apply` after reading the dry run). Unproven work is preserved as a private branch; no archive directory |
 | Runtime/model selection | Claude Code's Agent tool chooses a model per worker (`sonnet`, `opus`, `haiku`, `fable` aliases). Reasoning effort follows the agent definition and is not set per call unless the maintainer asks. Choose per the resource rules in [ORCHESTRA.md](ORCHESTRA.md) and disclose when a control is unavailable; no price assumptions |
-| Heartbeat, stale work | Core default: no timed heartbeat and no expiry by age |
-| Delivery mode | Direct to `main` (see *Commit and push requested changes*); PR mode does not apply |
+| Heartbeat, stale work | Core default: a sign of life every second hour while holding a claim, takeover after 4 silent hours (maintainer, 2026-12-31) |
+| Delivery mode | Direct to `main` (see *Commit and push requested changes*), also from a cloud session whose platform assigns it a branch of its own; PR mode does not apply. Releases go the same way, from any session |
+| Unfinished work | Core default: `orkester/issue-<N>`, pushed with `scripts/checkpoint.sh`, also from a cloud session whose platform assigns it another branch (maintainer, 2027-01-01). [A workflow](.github/workflows/delete-issue-branch.yml) deletes the branch when the issue is closed as completed; `check-links.yml` does not run for it |
 | Wait mechanism | Interactive Claude Code blocks a foreground `sleep`: wait with Bash `run_in_background` running `python3 scripts/wait-queue.py --repo solwation/dirigenten-och-orkestern --interval 300 --deadline <idle deadline> --since <last complete fetch>`, which polls without a conductor turn and re-invokes the conductor only when it exits (change, deadline or failed fetches); while workers are busy, wake at the next poll or the first free slot, whichever comes first. A finishing worker or a maintainer message also wakes the conductor. A runtime that is not woken by a finished background command (Codex, Antigravity and others) runs the same command in the foreground with `--max-wait` a little under its command timeout (for example `--max-wait 540`) and repeats it on exit 5. `claude -p '/orkester'` and one-shot cloud runs cannot wait: they run a bounded pass and say that no poll or idle watch ran |
 | Session review on drain | Core default |
 | Project review on an empty queue | Core default: check consistency between the core, adapters, PROJECT.example.md, INSTALL.md and CHANGELOG, run the required checks, and file at most 5 findings |
@@ -128,13 +129,22 @@ the actual blocker.
 For documentation changes, check the diff, relative links (`python3 scripts/check-links.py`,
 also run by CI) and consistency with the
 shared rules. Exercise distribution changes in a disposable repository as required
-by [CONTRIBUTING.md](CONTRIBUTING.md#maintainer-checks). Release only when a fresh complete fetch shows no open issues in this
-repository (or when the maintainer requests one), bundling everything under
+by [CONTRIBUTING.md](CONTRIBUTING.md#maintainer-checks).
+
+Release when a fresh complete fetch shows no open issue that is essential to the release,
+or when the maintainer requests one. An issue is essential when the release would be wrong
+or incomplete without it: it fixes a fault in an unreleased change, finishes one that is
+only partly delivered, or the maintainer has tied it to the release. A release can be made
+before every other open issue, blocked or not; name those in the result. Normally release
+when the queue drains, so that one release bundles the session's deliveries, and earlier
+when consumers need a finished change sooner. A release bundles everything under
 *Unreleased* in CHANGELOG, following the
 [release checklist](CONTRIBUTING.md#release-checklist), which always includes updating
 README.md and the GitHub Pages site (`docs/index.html`); choose patch/minor under the
 [versioning rules](CONTRIBUTING.md#improve-it-across-projects), while a major
-release needs an answered issue question. Close an issue whose only remaining
+release needs an answered issue question. A push of the release commit to `main` is the
+whole release: a workflow creates the tag and the GitHub release, so a cloud session,
+which may not push tags, can release too. Close an issue whose only remaining
 criterion is inclusion in a release once its change is on `main` under *Unreleased*.
 Never move or delete existing tags.
 

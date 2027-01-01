@@ -25,11 +25,12 @@ Paths assume the shared tree in `.orchestra/shared` and this copy beside it.
   short name and label prefix: <name, default repository name; `orkester: `, the prefix
   the Issueflow dashboard recognises as a claim>.
 - Claims, race handling, expiry and handover: <rules; retain documented integration
-  ownership for finished handoffs, distinct from an active implementation claim>.
+  ownership for finished handoffs, distinct from an active implementation claim; another
+  session takes over after 4 silent hours by default, or another limit, or never>.
 - Quota pauses (*Pause and resume when model quota runs out* in
   `.orchestra/shared/COORDINATION.md`):
   <trusted runtime signal and coordination channel; short wait and maximum grace;
-  automatic transfer disabled by default; if enabled, claim procedure and required
+  transfer before the silence limit disabled by default; if enabled, claim procedure and required
   access to the saved checkout and evidence>.
 - Integration queue and recovery: <where owner, branch/checkout, commit, evidence and
   next action are recorded; how the owner resumes a waiting handoff or PR>.
@@ -59,14 +60,17 @@ Paths assume the shared tree in `.orchestra/shared` and this copy beside it.
   economical. No provider-specific identifier is required by the shared core.
 - Queue session poll interval: <e.g. every 300 seconds during active work and
   idle, with fresh selection whenever a slot frees, or explicitly disabled>.
-  Idle watch: <duration or disabled>. Heartbeat and stale-work limits: <off by default>.
+  Idle watch: <duration or disabled>. Heartbeat and stale-work limits: <a sign of life every
+  2 hours while holding a claim and takeover after 4 silent hours by default>.
   Wait mechanism: <how the runtime waits between polls and while idle, e.g. a
-  background `.orchestra/shared/scripts/wait-queue.py` that wakes the conductor only on a change, or, for
-  a runtime that is not woken by background commands, the same script in the foreground
-  with `--max-wait` a little under the command timeout>; when the runtime cannot wait:
+  background `.orchestra/shared/scripts/wait-queue.py` that wakes the conductor only on
+  a change, with `--ignore-issue <N>` for each coordination issue, or, for a runtime that
+  is not woken by background commands, the same script in the foreground with
+  `--max-wait` a little under the command timeout>; when the runtime cannot wait:
   <e.g. run a bounded pass and report it>.
 - Questions/blocked work: <channel and label lifecycle, e.g. the `user question`
-  label>. Release rule in a pass: <e.g. only once no open issues remain/never>.
+  label>. Stuck issues: <core default: investigated before they are skipped; other repositories
+  where a session may read or file the blocking issue>. Release rule in a pass: <e.g. only once no open issues remain/never>.
 - Intake hooks: <local procedure and triggers, or none>; they run while workers are
   busy, never delaying startable work. Credentials never go here.
 - Session review on queue drain: <default, extra areas to inspect, or disabled>.
@@ -76,7 +80,16 @@ Paths assume the shared tree in `.orchestra/shared` and this copy beside it.
 - Required tests, release checks and evidence-before-close: <rules>.
 - Phase hooks: <definitions below or a link to project documentation; none if unused>.
 - Publishing: <branch/PR/direct policy and authorization>; no force push by default.
-- Delivery mode: <direct to main | PR the user merges | PR with auto-merge>.
+- Unfinished work: <core default: pushed to `orkester/issue-<N>` after each step and at
+  most 15 minutes of changes, with `.orchestra/shared/scripts/checkpoint.sh`; or other
+  names or limits, or off>. Say whether sessions with a branch of their own may push there
+  too. Exclude `orkester/**` from CI and preview deployments that run on every push. Who
+  deletes the branch at closure: <the session, or a copy of
+  `.orchestra/shared/.github/workflows/delete-issue-branch.yml` in `.github/workflows/`>.
+- Delivery mode: <direct to main | PR the user merges | PR with auto-merge>. This is
+  standing permission to publish checked work that way (*Decide and keep moving* in
+  `.orchestra/shared/ORCHESTRA.md`). Name the exceptions, and say whether it also covers
+  sessions whose platform assigns them a branch of their own.
 - Cross-project boundaries and attribution/licenses: <rules>.
 - Installed shared version: <release as a bold `**vX.Y.Z**` and exact commit>; update
   using `.orchestra/shared/INSTALL.md`.

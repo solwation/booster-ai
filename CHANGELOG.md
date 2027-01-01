@@ -2,6 +2,62 @@
 
 ## Unreleased
 
+## 0.22.0 — 2027-01-01
+
+- ORCHESTRA.md *Push unfinished work*: agents push to `orkester/issue-<N>` after each
+  finished step and before about 15 minutes of changes are unpushed. The new
+  `scripts/checkpoint.sh` commits with the session and the next step, and stops when
+  somebody else has continued on the branch. The pushes count as signs of life, a takeover
+  continues on the branch, and the delivery to main is one squashed commit. Agents that
+  ran out of tokens had often left their work unpushed, so a successor had to start again.
+  **Consumer hosts:** exclude `orkester/**` from CI on push, say whether cloud sessions may
+  push there, and copy `.github/workflows/delete-issue-branch.yml` if sessions may not
+  delete branches (#130).
+
+## 0.21.0 — 2026-12-31
+
+- COORDINATION.md *Take over a silent claim*: when a session has written nothing for 4
+  hours, another session may take over its claims, finished handoffs and quota-paused work,
+  and says so on the issue. A session that holds a claim writes something at least every
+  second hour and rereads its claim before each push. A returning owner hands its work over
+  on a branch. This replaces the status question after 24 hours and the rule that work
+  never expires by age: a claim had blocked two projects for 15 hours after its computer
+  went quiet. **Consumer hosts:** remove a local rule that forbids takeover, or keep it on
+  purpose; name another limit if 4 hours does not fit (#128).
+
+- `scripts/wait-queue.py --ignore-issue N` (or `owner/name#N`, repeatable): a change in
+  only those issues does not end the wait. Sessions that shared a queue woke each other
+  every time one of them updated its status comment. **Consumer hosts:** a queue session
+  with a coordination issue passes it in the host's wait command (#125).
+
+## 0.20.0 — 2026-12-31
+
+- ORCHESTRA.md *Decide and keep moving*: the orchestra settles reversible choices and
+  publishes checked work under the host's delivery mode without asking again, and lists
+  the few cases that still need an answer. A queue session had finished work and a
+  direct-to-main policy, yet stopped to ask whether it could push. **Consumer hosts:** a
+  configured delivery mode now counts as standing permission; name any exceptions, and
+  say whether it covers cloud sessions that are assigned a branch (#120).
+
+- `scripts/prune-worktrees.sh` counts untracked files even when the Git configuration
+  sets `status.showUntrackedFiles=no`, and protects a checkout whose `git status` fails.
+  Before, both looked clean and `--apply` deleted work that existed nowhere else.
+  **Consumer hosts:** no action needed (#122).
+
+- COORDINATION.md *Investigate a stuck issue*: before an issue is skipped as blocked or
+  waiting, the conductor checks the reason at its source and files the part that can be
+  done here. A dated note may be reused only while the issue and its blocker are
+  unchanged. The project review starts with these issues, and a claim that has been
+  silent for 24 hours is asked for its status without being taken over. Several queue
+  sessions had copied the same skip note while two missing features had no issue.
+  **Consumer hosts:** optional: name another limit, and the other repositories where a
+  session may read or file a blocking issue (#124).
+
+- Releases of this repository need only a push to `main`: a workflow validates the release
+  commit with `scripts/publish-release.sh` and creates the tag and the GitHub release.
+  Cloud sessions may not push tags, so three releases had to wait for another machine.
+  **Consumer hosts:** no action needed; the workflow does not run in a consumer (#126).
+
 ## 0.19.5 — 2026-12-29
 
 - The conductor checks the backlog during active work, even when all workers
