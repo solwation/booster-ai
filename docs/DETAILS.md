@@ -561,6 +561,12 @@ guidance. Older BoosterAI alias blocks remain recognized by the agent editor.
 
 `--dry-run` prints the check, the WSL install command, each CLI's install script (also as the `wt.exe` arguments of its tab) and the alias block.
 
+### Old WSL tabs
+
+When BoosterAI reconnects at startup or a restart from the recovery banner succeeds, it checks for Windows clients left behind by a previous WSL session. It checks the current Windows user, terminal parent, distribution, launch command, session files and process identities. A verified client and its WSL helper can close automatically when both predate the current WSL boot by at least two minutes, the recorded agent started before that margin and the shell PID is absent. This leaves Windows Terminal, other tabs and session history alone.
+
+If the shell PID is missing but the timing is inconclusive, a notice on the main page shows the tab and session. **Keep open** leaves it alone. Choose **Close tab** only if you know its work has ended. The app checks again before closing. A live shell, an incomplete WSL check or an unrecognized client prevents cleanup. A slow agent alone never triggers it.
+
 ### WSL check before a start
 
 On Windows, BoosterAI checks before WSL tabs start that the distribution answers (#389). It runs `wsl.exe -d <distro> --exec /bin/sh -c "exit 0"` with a 20-second limit, off the UI thread and with the same progress line as a slow WSL start. This applies to **Start all**, a single tab, a ticked tab during a running session and tabs that are reopened or restarted. When WSL does not answer, no tab starts. A red banner gives the cause: no answer within the limit, `wsl.exe` missing, the distribution missing, or WSL's error code (otherwise its exit code in hex). The banner offers three actions:

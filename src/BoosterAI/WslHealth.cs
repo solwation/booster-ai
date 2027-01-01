@@ -431,6 +431,7 @@ public sealed partial class MainViewModel
         {
             WslDown.Hide();
             ShowStatus(Loc.Get("wslDown.recovered"));
+            if (ProbeWsl == WslHealth.Check) _ = CheckOldWslTabs(distro);
             if (setupCheck) { CheckSetup(); await SetupCheckTask; }
         }
         else WslDown.Show(outcome, retry, setupCheck, WslDown.IsRuntimeCheck);

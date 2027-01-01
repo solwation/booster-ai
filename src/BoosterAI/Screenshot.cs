@@ -475,6 +475,7 @@ internal static class Screenshot
         if (Value(Environment.GetCommandLineArgs(), "--fake-update-phase") is { } phase) vm.Update.ShowFakePhase(phase, o.FakeUpdate ?? "0.3.0");
         // --fake-starting (#383): Start all waiting for WSL, with its progress line and the button turned off; nothing starts.
         if (Environment.GetCommandLineArgs().Contains("--fake-starting")) vm.ShowSampleStarting();
+        if (Environment.GetCommandLineArgs().Contains("--fake-old-wsl")) vm.SampleOldWslTab();
         // --fake-wsl-down (#389): a start blocked because WSL did not answer, with the banner, its actions and an invented diagnostic.
         if (Environment.GetCommandLineArgs().Contains("--fake-wsl-down"))
         {

@@ -3513,6 +3513,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         Task.Run(() => TabSession.FindRunning(TabSession.DefaultRoot, TabSession.Liveness(distro), includeEnded: true)).ContinueWith(t =>
         {
             if (_disposed || !t.IsCompletedSuccessfully || t.Result.Count == 0) return;
+            if (ProbeWsl == WslHealth.Check) _ = CheckOldWslTabs(distro, t.Result);
             var joined = RestoreTabs(t.Result);
             if (joined.Count == 0) return;
             StartPolling();

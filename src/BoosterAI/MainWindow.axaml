@@ -97,6 +97,16 @@
 
     <!-- Banners. At most one action among them is primary (MainViewModel.PrimaryBanner); the rest are secondary. -->
     <StackPanel Grid.Row="1">
+    <Border Classes="update" IsVisible="{Binding HasOldWslTab}" Margin="0,0,0,14">
+      <Grid ColumnDefinitions="*,Auto,Auto">
+        <StackPanel Spacing="4" Margin="0,0,12,0">
+          <TextBlock Text="{Binding OldWslTabTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <TextBlock Classes="body-small" Text="{Binding OldWslRisk}" TextWrapping="Wrap" />
+        </StackPanel>
+        <Button Grid.Column="1" Content="{local:T oldWsl.keep}" Click="OnKeepOldWsl" Padding="14,6" VerticalAlignment="Center" />
+        <Button Grid.Column="2" Content="{local:T oldWsl.close}" Click="OnCloseOldWsl" Padding="14,6" Margin="8,0,0,0" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
     <!-- WSL did not answer before a start (#389): nothing started; the cause, Restart WSL (confirmed first), Try again and the
          copyable diagnostic (WslDownViewModel). While WSL restarts, its progress replaces the actions. -->
     <Border Classes="update danger" IsVisible="{Binding WslDown.IsVisible}" Margin="0,0,0,14">
