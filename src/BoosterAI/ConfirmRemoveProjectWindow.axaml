@@ -7,7 +7,7 @@
         Icon="avares://BoosterAI/Assets/boosterai.ico"
         Width="520" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner">
-  <StackPanel Margin="28,24,28,22" Spacing="14">
+  <StackPanel Margin="{StaticResource DialogMargin}" Spacing="14">
     <TextBlock Classes="title" Text="{Binding Heading}" TextWrapping="Wrap" />
     <TextBlock Text="{Binding Body}" TextWrapping="Wrap" LineHeight="21" />
     <TextBlock Classes="muted" Text="{local:T project.remove.confirm.files}" TextWrapping="Wrap" />

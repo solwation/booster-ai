@@ -9,7 +9,7 @@
         WindowStartupLocation="CenterOwner">
 
   <!-- Columns: check 36 · name/path/orchestra status * · kind 90. -->
-  <Grid RowDefinitions="Auto,*,Auto" Margin="28,22,28,20">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="{StaticResource DialogMargin}">
 
     <StackPanel Grid.Row="0" Spacing="2" Margin="0,0,0,16">
       <TextBlock Classes="title" Text="{local:T import.heading}" />

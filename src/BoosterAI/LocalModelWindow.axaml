@@ -16,7 +16,7 @@
       <Setter Property="Margin" Value="0,1,10,0" />
     </Style>
   </Window.Styles>
-  <Grid RowDefinitions="*,Auto" Margin="28,22">
+  <Grid RowDefinitions="*,Auto" Margin="{StaticResource DialogMargin}">
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
       <StackPanel Spacing="12" Margin="0,0,12,8">
         <TextBlock Classes="title" Text="{local:T localAdvice.title}" TextWrapping="Wrap" />

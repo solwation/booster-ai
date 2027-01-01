@@ -7,7 +7,7 @@
         Icon="avares://BoosterAI/Assets/boosterai.ico"
         Width="620" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner">
-  <StackPanel Margin="28,24,28,22" Spacing="14">
+  <StackPanel Margin="{StaticResource DialogMargin}" Spacing="14">
     <TextBlock Classes="title" TextWrapping="Wrap" Text="{Binding Heading}" />
     <TextBlock TextWrapping="Wrap" LineHeight="21" Text="{Binding Body}" />
     <TextBlock Classes="muted" TextWrapping="Wrap" LineHeight="20" Text="{Binding Detail}" />

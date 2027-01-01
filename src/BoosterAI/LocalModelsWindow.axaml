@@ -16,7 +16,7 @@
       <Setter Property="Margin" Value="0,1,8,0" />
     </Style>
   </Window.Styles>
-  <Grid RowDefinitions="*,Auto" Margin="24,18">
+  <Grid RowDefinitions="*,Auto" Margin="{StaticResource DialogMargin}">
     <!-- The content grid is at least as tall as the viewport (code-behind), so the list's * row takes the spare height
          and is never drawn over other content; on a short window everything scrolls instead. -->
     <ScrollViewer x:Name="ModelScroll" HorizontalScrollBarVisibility="Disabled">

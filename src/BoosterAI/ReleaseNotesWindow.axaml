@@ -87,7 +87,7 @@
   </Window.Resources>
 
   <Grid RowDefinitions="Auto,*">
-    <Grid ColumnDefinitions="*,Auto" Margin="28,22,28,14">
+    <Grid ColumnDefinitions="*,Auto" Margin="{StaticResource DialogMargin}">
       <StackPanel Spacing="4">
         <TextBlock Classes="display" Text="{Binding Title}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="1" />
         <TextBlock Classes="body muted" Text="{Binding Subtitle}" TextWrapping="Wrap" />
@@ -111,7 +111,7 @@
     </Grid>
 
     <ScrollViewer x:Name="Scroller" Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Margin="28,0,28,24">
+      <StackPanel Margin="12,0,12,12">
         <StackPanel IsVisible="{Binding IsEmpty}" Spacing="8" HorizontalAlignment="Center" Margin="0,40">
           <TextBlock Classes="body muted" Text="{Binding EmptyText}" HorizontalAlignment="Center" />
           <Button Classes="secondary" Content="{local:T news.showAll}" Click="OnShowAll" HorizontalAlignment="Center" Padding="14,6" />

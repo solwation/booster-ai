@@ -8,7 +8,7 @@
         Width="920" Height="700" MinWidth="640" MinHeight="400"
         WindowStartupLocation="CenterOwner">
 
-  <Grid RowDefinitions="*,Auto" Margin="28,20,28,20">
+  <Grid RowDefinitions="*,Auto" Margin="{StaticResource DialogMargin}">
 
     <TabControl x:Name="TabsControl" Grid.Row="0" Classes="settings-tabs">
 

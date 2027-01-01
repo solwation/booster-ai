@@ -7,7 +7,7 @@
         Icon="avares://BoosterAI/Assets/boosterai.ico"
         Width="520" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner">
-  <StackPanel Margin="28,24,28,22" Spacing="14">
+  <StackPanel Margin="{StaticResource DialogMargin}" Spacing="14">
     <TextBlock Classes="title" TextWrapping="Wrap" Text="{local:T unsaved.heading}" />
     <TextBlock TextWrapping="Wrap" LineHeight="21" Text="{local:T unsaved.body}" />
     <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource RadiusMedium}" Padding="10,7">

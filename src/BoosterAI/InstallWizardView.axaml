@@ -31,7 +31,7 @@
     </Style>
   </UserControl.Styles>
 
-  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="28,22,28,20">
+  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="{StaticResource DialogMargin}">
 
     <!-- Header: icon, title, step indicator -->
     <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="12">

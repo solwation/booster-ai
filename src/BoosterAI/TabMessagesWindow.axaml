@@ -5,7 +5,7 @@
         Title="{Binding Title}" Icon="avares://BoosterAI/Assets/boosterai.ico"
         Width="620" Height="600" MinWidth="380" MinHeight="280" CanResize="True" WindowStartupLocation="CenterOwner">
   <!-- What the agents in a project's tabs have written to each other (#791), newest first, as plain text. -->
-  <Grid RowDefinitions="Auto,*" Margin="24,20,12,16" RowSpacing="14">
+  <Grid RowDefinitions="Auto,*" Margin="12,12,0,12" RowSpacing="14">
     <StackPanel Spacing="4" Margin="0,0,12,0">
       <TextBlock Classes="title" Text="{Binding Title}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="1" />
       <TextBlock Classes="muted caption" Text="{local:T tabMessages.about}" TextWrapping="Wrap" />

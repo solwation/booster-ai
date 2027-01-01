@@ -20,7 +20,7 @@
       <Setter Property="Padding" Value="12,8" />
     </Style>
   </Window.Styles>
-  <Grid RowDefinitions="Auto,Auto,*" Margin="24,20,24,16" RowSpacing="12">
+  <Grid RowDefinitions="Auto,Auto,*" Margin="{StaticResource DialogMargin}" RowSpacing="12">
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
       <StackPanel Spacing="2">
         <TextBlock Classes="title" Text="{Binding TabName}" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="1" />

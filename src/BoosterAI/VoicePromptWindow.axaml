@@ -10,7 +10,7 @@
       </Grid>
     </DataTemplate>
   </Window.Resources>
-  <Grid Margin="24" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="14">
+  <Grid Margin="{StaticResource DialogMargin}" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="14">
     <!-- #590: the title and the recipient as a compact picker on one row; the warning for a closed recipient under it. -->
     <StackPanel Spacing="6">
       <Grid x:Name="HeaderRow" ColumnDefinitions="*,Auto" ColumnSpacing="16">
