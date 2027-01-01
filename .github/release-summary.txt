@@ -1,15 +1,27 @@
-version: 0.138.0
-previous: v0.137.0
-sv: Agenten ser om en avisering är planerad och kan påminna en annan flik om olästa meddelanden.
-en: Agents can see if a notification is pending and remind another tab about unread messages.
-feature: 796
-title.sv: Påminn en flik om ett oläst meddelande
-title.en: Remind a tab about an unread message
-howto.sv: Be agenten att påminna mottagaren om en oläst uppföljning. Till huvudfliken använder agenten boosterai-tab bump --to main. Inget nytt meddelande läggs i inkorgen. Starta om redan öppna flikar för att få den nya funktionen.
-howto.en: Ask your agent to remind another tab about an unread follow-up. For the main tab, the agent uses boosterai-tab bump --to main. This adds nothing to the inbox. Restart existing tabs to enable the new command.
-image.sv: releases/0.138.0/bump-sv.png
-image.en: releases/0.138.0/bump-en.png
-docs: DETAILS.md#tab-status-channel
-topic: tab-messages
-topictitle.sv: Meddelanden och påminnelser mellan flikar
-topictitle.en: Messages and reminders between tabs
+version: 0.139.0
+previous: v0.138.0
+sv: Dra i kanter och kors för att ändra rutornas storlek. Smalare fönsterkanter och AI-sammanfattning i extrafönster.
+en: Drag dividers and intersections to resize panes. Slimmer margins and AI summaries in detached windows.
+feature: 802
+title.sv: Dra i kanter och kors mellan rutorna
+title.en: Drag dividers and intersections between panes
+howto.sv: Dra en skiljelinje för att ändra bredd eller höjd. Dra i korset för att ändra båda samtidigt. Huvudfönstret minns proportionerna till nästa start. Byt layout för att återställa dem.
+howto.en: Drag a divider to change the width or height. Drag an intersection to change both at once. The main window remembers the proportions at the next start. Switch layouts to reset them.
+image: releases/0.139.0/resize.png
+docs: DETAILS.md#terminal-view-in-boosterai
+topic: terminal-view
+feature: 801
+title.sv: Se AI-sammanfattningen i extrafönster
+title.en: See the AI summary in detached windows
+howto.sv: Slå på AI-övervakning och sammanfattningsraden i inställningarna. Dra ut en ruta till ett eget fönster. Håll pekaren över sammanfattningen högst upp för att läsa mer.
+howto.en: Enable AI monitoring and the summary line in Settings. Drag a pane into its own window. Hover over the summary at the top to read more.
+image: releases/0.139.0/summary.png
+docs: DETAILS.md#ai-monitoring
+topic: own-windows
+feature: 798
+title.sv: Mer plats i fönstren
+title.en: More room in each window
+howto.sv: Huvudfönstret, extrafönster och dialoger har smalare kanter. Du får mer plats för innehållet vid samma fönsterstorlek och zoom.
+howto.en: The main window, detached windows and dialogs have smaller margins. More content fits at the same window size and zoom.
+image: releases/0.139.0/main.png
+docs: DETAILS.md#terminal-view-in-boosterai

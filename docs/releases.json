@@ -1,6 +1,78 @@
 {
   "releases": [
     {
+      "version": "0.139.0",
+      "date": "2027-01-01",
+      "previous": "0.138.0",
+      "summary": {
+        "sv": "Dra i kanter och kors för att ändra rutornas storlek. Smalare fönsterkanter och AI-sammanfattning i extrafönster.",
+        "en": "Drag dividers and intersections to resize panes. Slimmer margins and AI summaries in detached windows."
+      },
+      "features": [
+        {
+          "issue": 802,
+          "title": {
+            "sv": "Dra i kanter och kors mellan rutorna",
+            "en": "Drag dividers and intersections between panes"
+          },
+          "howto": {
+            "sv": "Dra en skiljelinje för att ändra bredd eller höjd. Dra i korset för att ändra båda samtidigt. Huvudfönstret minns proportionerna till nästa start. Byt layout för att återställa dem.",
+            "en": "Drag a divider to change the width or height. Drag an intersection to change both at once. The main window remembers the proportions at the next start. Switch layouts to reset them."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.139.0/resize.png",
+            "en": "releases/0.139.0/resize.png"
+          }
+        },
+        {
+          "issue": 801,
+          "title": {
+            "sv": "Se AI-sammanfattningen i extrafönster",
+            "en": "See the AI summary in detached windows"
+          },
+          "howto": {
+            "sv": "Slå på AI-övervakning och sammanfattningsraden i inställningarna. Dra ut en ruta till ett eget fönster. Håll pekaren över sammanfattningen högst upp för att läsa mer.",
+            "en": "Enable AI monitoring and the summary line in Settings. Drag a pane into its own window. Hover over the summary at the top to read more."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "own-windows",
+          "image": {
+            "sv": "releases/0.139.0/summary.png",
+            "en": "releases/0.139.0/summary.png"
+          }
+        },
+        {
+          "issue": 798,
+          "title": {
+            "sv": "Mer plats i fönstren",
+            "en": "More room in each window"
+          },
+          "howto": {
+            "sv": "Huvudfönstret, extrafönster och dialoger har smalare kanter. Du får mer plats för innehållet vid samma fönsterstorlek och zoom.",
+            "en": "The main window, detached windows and dialogs have smaller margins. More content fits at the same window size and zoom."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "image": {
+            "sv": "releases/0.139.0/main.png",
+            "en": "releases/0.139.0/main.png"
+          }
+        }
+      ],
+      "changes": [
+        "Check the additional 32 DIP on the settings page at both zoom levels (#800)",
+        "Show the resized grid and explain window behavior in the guide and on the site (#798–802)",
+        "Resize terminal panes by dragging dividers and remember layout proportions (#802)",
+        "Match the detached question overlay to the smaller window inset (#799)",
+        "Show the live AI summary independently in each detached window (#801)",
+        "Give secondary windows and dialogs a compact 12 DIP margin (#800)",
+        "Use the shared compact edge around detached panes (#799)",
+        "Reclaim the window edges while keeping terminal notices stable (#798)",
+        "Pin Orchestra v0.22.0 and exclude coordination updates from wakeups"
+      ]
+    },
+    {
       "version": "0.138.0",
       "date": "2026-12-30",
       "previous": "0.137.0",
