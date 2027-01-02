@@ -1,12 +1,21 @@
-version: 0.141.0
-previous: v0.140.1
-sv: BoosterAI städar gamla WSL-flikar, frågar vid osäkerhet och skapar färre tillfälliga objekt i vilande terminaler.
-en: BoosterAI cleans up old WSL tabs, asks when unsure and allocates less memory while polling idle terminals.
-feature: 806
-title.sv: Automatisk städning av gamla WSL-flikar
-title.en: Automatic cleanup of old WSL tabs
-howto.sv: Vid återanslutning stänger BoosterAI verifierade rester från en tidigare WSL-start. Om skalet saknas men läget är oklart får du ett råd på huvudsidan. Välj Behåll fliken eller Stäng fliken.
-howto.en: When reconnecting, BoosterAI closes verified leftovers from a previous WSL boot. If the shell is gone but the evidence is inconclusive, the main page recommends whether to keep or close the tab.
-image: releases/0.141.0/old-wsl-en.png
-docs: DETAILS.md#old-wsl-tabs
-topic: wsl-cleanup
+version: 0.142.0
+previous: v0.141.0
+sv: Dolda flikar startar utan terminalfönster. BoosterAI kan nu starta om WSL och återuppta samtal vid låsning.
+en: Hidden tabs start without a terminal window. BoosterAI can now restart a stalled WSL and resume conversations.
+feature: 808
+title.sv: Automatisk återställning om WSL låser sig
+title.en: Automatic recovery when WSL stops responding
+howto.sv: Under Inställningar → Minne och kontext → WSL och miljö kan du tillåta omstart efter två uteblivna svar. Alla WSL-distributioner stoppas. BoosterAI försöker återuppta kända samtal och visar vilka flikar som behöver hjälp.
+howto.en: In Settings → Memory and context → WSL & environment, allow a restart after two timeouts. All WSL distributions stop. BoosterAI tries to resume known conversations and reports tabs that need attention.
+image.sv: releases/0.142.0/recovery-sv.png
+image.en: releases/0.142.0/recovery-en.png
+docs: DETAILS.md#wsl-check-before-a-start
+topic: wsl-recovery
+feature: 809
+title.sv: Starta flikar utan att Windows Terminal blinkar till
+title.en: Start tabs without a Windows Terminal flash
+howto.sv: Låt Visa WSL-fönstret bakom BoosterAI vara av under WSL och miljö. Nya flikar körs direkt i BoosterAI med Python 3 i WSL. Slå på inställningen om nya flikar ska öppnas i Windows Terminal.
+howto.en: Leave Show the WSL window behind BoosterAI off in WSL & environment. New tabs run directly in BoosterAI using Python 3 in WSL. Enable the setting to open new tabs in Windows Terminal.
+image.sv: releases/0.142.0/recovery-sv.png
+image.en: releases/0.142.0/recovery-en.png
+docs: DETAILS.md#the-ghost-wsl-window

@@ -1,6 +1,56 @@
 {
   "releases": [
     {
+      "version": "0.142.0",
+      "date": "2027-01-02",
+      "previous": "0.141.0",
+      "summary": {
+        "sv": "Dolda flikar startar utan terminalfönster. BoosterAI kan nu starta om WSL och återuppta samtal vid låsning.",
+        "en": "Hidden tabs start without a terminal window. BoosterAI can now restart a stalled WSL and resume conversations."
+      },
+      "features": [
+        {
+          "issue": 808,
+          "title": {
+            "sv": "Automatisk återställning om WSL låser sig",
+            "en": "Automatic recovery when WSL stops responding"
+          },
+          "howto": {
+            "sv": "Under Inställningar → Minne och kontext → WSL och miljö kan du tillåta omstart efter två uteblivna svar. Alla WSL-distributioner stoppas. BoosterAI försöker återuppta kända samtal och visar vilka flikar som behöver hjälp.",
+            "en": "In Settings → Memory and context → WSL & environment, allow a restart after two timeouts. All WSL distributions stop. BoosterAI tries to resume known conversations and reports tabs that need attention."
+          },
+          "docs": "DETAILS.md#wsl-check-before-a-start",
+          "topic": "wsl-recovery",
+          "image": {
+            "sv": "releases/0.142.0/recovery-sv.png",
+            "en": "releases/0.142.0/recovery-en.png"
+          }
+        },
+        {
+          "issue": 809,
+          "title": {
+            "sv": "Starta flikar utan att Windows Terminal blinkar till",
+            "en": "Start tabs without a Windows Terminal flash"
+          },
+          "howto": {
+            "sv": "Låt Visa WSL-fönstret bakom BoosterAI vara av under WSL och miljö. Nya flikar körs direkt i BoosterAI med Python 3 i WSL. Slå på inställningen om nya flikar ska öppnas i Windows Terminal.",
+            "en": "Leave Show the WSL window behind BoosterAI off in WSL & environment. New tabs run directly in BoosterAI using Python 3 in WSL. Enable the setting to open new tabs in Windows Terminal."
+          },
+          "docs": "DETAILS.md#the-ghost-wsl-window",
+          "image": {
+            "sv": "releases/0.142.0/recovery-sv.png",
+            "en": "releases/0.142.0/recovery-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Show both WSL settings in Swedish and English (#809)",
+        "Start hidden Windows tabs in a windowless WSL PTY (#809)",
+        "Monitor active WSL tabs independently and opt into verified recovery (#808)",
+        "Pin Orchestra v0.23.2"
+      ]
+    },
+    {
       "version": "0.141.0",
       "date": "2027-01-01",
       "previous": "0.140.1",
