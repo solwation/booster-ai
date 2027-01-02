@@ -254,6 +254,7 @@ public sealed class AppConfig
     /// config without it shows every row as before.
     /// </summary>
     public bool HideUnchecked { get; set; }
+    public bool AutoRecoverWsl { get; set; }
     /// <summary>
     /// Show BoosterAI's Windows Terminal windows behind BoosterAI (#393). Off by default: the windows are a ghost that is never
     /// shown (#368 made hiding a toggle, #393 made it the rule), and the tabs are used in the terminal view. Windows only. It
@@ -640,6 +641,7 @@ public static class ConfigMerge
         S(c => c.MainZoomPercent, (c, v) => c.MainZoomPercent = v),
         S(c => c.MainZoomAuto, (c, v) => c.MainZoomAuto = v),
         S(c => c.HideUnchecked, (c, v) => c.HideUnchecked = v),
+        S(c => c.AutoRecoverWsl, (c, v) => c.AutoRecoverWsl = v),
         S(c => c.ShowWsl, (c, v) => c.ShowWsl = v),
         S(c => c.TerminalLayout, (c, v) => c.TerminalLayout = v),
         new(c => c.TerminalPaneSizes is { } sizes ? JsonSerializer.Serialize(sizes, ConfigJsonContext.Default.TerminalPaneSizes) : null,

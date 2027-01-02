@@ -10,9 +10,16 @@ internal static class MaintenanceConversation
         var match = Regex.Match(output, @"(?m)^BOOSTER_CONVERSATION=([0-9a-fA-F-]{36})$");
         return match.Success && Guid.TryParse(match.Groups[1].Value, out _) ? match.Groups[1].Value : null;
     }
-    internal static string Command(MaintenanceTab tab) => "python3 - " + Launcher.Quote(tab.Config.Llm) + " "
-        + (tab.Row.ShellPid ?? 0) + " " + Launcher.Quote(tab.Track.Dir + "/" + Handoff.TranscriptHintFile(tab.Track.Id))
+    internal static string Command(MaintenanceTab tab) => "python3 - " + Arguments(tab)
         + " <<'BOOSTER_STATE'\n" + Reader + "\nBOOSTER_STATE";
+
+    // Include the reader only once to stay within the Windows command line limit.
+    internal static string Batch(IReadOnlyList<MaintenanceTab> tabs) =>
+        "read_id() {\npython3 - \"$@\" <<'BOOSTER_STATE'\n" + Reader + "\nBOOSTER_STATE\n}\n"
+        + string.Join("\n", tabs.Select((tab, i) => $"echo TAB={i}\nread_id " + Arguments(tab)));
+
+    private static string Arguments(MaintenanceTab tab) => Launcher.Quote(tab.Config.Llm) + " "
+        + (tab.Row.ShellPid ?? 0) + " " + Launcher.Quote(tab.Track.Dir + "/" + Handoff.TranscriptHintFile(tab.Track.Id));
 
     // Codex keeps its rollout open in a descendant. Reading fd links does not touch the running process or its descriptors.
     // More than one identity is a hard failure: guessing by cwd/mtime would mix simultaneous subtabs.

@@ -326,28 +326,6 @@ public sealed partial class MainViewModel
     private string? _pollDistro;
     internal Task RuntimeCheck { get; private set; } = Task.CompletedTask;
 
-    // A single blocked /proc read stalls the shared poll. Confirm separately before
-    // offering recovery. Never pile up probes or replace a launch or setup failure.
-    private void CheckStalledPoll()
-    {
-        if (ProbeWsl is null || _pollDistro != _cfg.WslDistro || !RuntimeCheck.IsCompleted
-            || PollClock() - _pollStarted < WslHealth.ProbeLimit || PollClock() < _nextRuntimeCheck) return;
-        RuntimeCheck = CheckRunningWslAsync(PollTask);
-    }
-
-    internal async Task CheckRunningWslAsync(Task? stalled = null)
-    {
-        bool Busy() => _disposed || IsStarting || WslDown.IsVisible || MaintenanceRestart.IsBusy
-            || Update.IsBusy || SystemUpdate.IsBusy;
-        if (Busy() || ProbeWsl is not { } probe) return;
-        var distro = _cfg.WslDistro;
-        _nextRuntimeCheck = PollClock().AddMinutes(1);
-        var outcome = await RunWslWork(() => probe(distro));
-        if (Busy() || distro != _cfg.WslDistro || outcome.Ok) return;
-        if (stalled is not null && (stalled.IsCompleted || stalled != PollTask || !_polling)) return;
-        ShowWslDown(outcome, () => RuntimeCheck = CheckRunningWslAsync(), runtime: true);
-    }
-
     /// <summary>The check for a start, or null when none is needed (not Windows, or nothing to start).</summary>
     private Func<WslProbeOutcome>? WslCheckFor(int tabs)
     {

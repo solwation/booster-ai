@@ -88,7 +88,9 @@ public sealed class WslMaintenanceRestart : Observable, IDisposable
         return IsWaiting && !IsBusy && MayStart() && ExternalIdle() && Current().All(Idle) ? RestartAsync(true, true) : Task.CompletedTask;
     }
 
-    internal async Task RestartAsync(bool confirmed, bool whenIdle = false)
+    private bool _emergency;
+
+    internal async Task RestartAsync(bool confirmed, bool whenIdle = false, IReadOnlyList<MaintenanceTab>? recovery = null)
     {
         if (!confirmed || !IsVisible || IsBusy || _disposed || !MayStart() || _stopped || whenIdle && !IsWaiting) return;
         if (!CheckTarget()) return;
@@ -96,14 +98,15 @@ public sealed class WslMaintenanceRestart : Observable, IDisposable
         LockStarts(true);
         try
         {
-            var current = Current();
+            _emergency = recovery is not null;
+            var current = recovery ?? Current();
             if (whenIdle && (!ExternalIdle() || !current.All(Idle))) return;
             Text = Loc.Get("maintenanceRestart.saving");
             var saved = new List<MaintenanceTab>();
             foreach (var tab in current)
             {
                 if (!StillOpen(tab)) continue;
-                saved.Add(await Capture(tab));
+                saved.Add(_emergency ? tab : await Capture(tab));
                 if (_disposed || whenIdle && !IsWaiting || !CheckTarget()) return;
             }
             var finalIdle = !whenIdle || await FinalIdle(saved.Where(StillOpen).ToList());
@@ -155,6 +158,12 @@ public sealed class WslMaintenanceRestart : Observable, IDisposable
         {
             if (!StillOpen(saved)) continue;
             // A maintenance restart never reruns a one-shot command, even when the terminal was still open.
+            if (_emergency && saved.Config.Llm != Catalog.ShellOnly && saved.Config.ResumeSession is null && !StartCommands.RunsOnce(saved.Config))
+            {
+                LeaveStopped(saved);
+                _manual.Add(saved.Config.Name + ": " + Loc.Get("maintenanceRestart.missingId"));
+                continue;
+            }
             if (StartCommands.RunsOnce(saved.Config))
             {
                 LeaveStopped(saved);
@@ -169,7 +178,7 @@ public sealed class WslMaintenanceRestart : Observable, IDisposable
         _saved = pending;
         _retry = pending.Count > 0 || shellError.Length > 0;
         Details = string.Join("\n", errors.Concat(_manual));
-        Text = Loc.Get(_retry ? "maintenanceRestart.partial" : _manual.Count > 0 ? "maintenanceRestart.manual" : "maintenanceRestart.done");
+        Text = Loc.Get(_retry ? "maintenanceRestart.partial" : _manual.Count > 0 ? (_emergency ? "maintenanceRestart.recoveryManual" : "maintenanceRestart.manual") : "maintenanceRestart.done");
         Raise(nameof(CanRetry));
     }
     private void Failure(string error)

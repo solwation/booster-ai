@@ -39,6 +39,69 @@ public sealed class MaintenanceRestartTests : IDisposable
     }
     public void Dispose() { _restart.Dispose(); _vm.Dispose(); TestFolder.Delete(_root); }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task WatchdogNeedsConsentAndTwoTimeoutsAndResumesOnlyConfirmedIds(bool enabled, bool twice)
+    {
+        _config.AutoRecoverWsl = enabled;
+        var ids = _open.Select(_ => Guid.NewGuid().ToString()).ToList();
+        foreach (var t in _open)
+        {
+            t.Row.ShellPid = 42;
+            t.Row.RefreshInputState(new TabLog(42, 1, true, null, false) { CliStartAt = 1000 }, null);
+        }
+        _vm.MaintenanceCommand = (_, _) => new(true, false, 0,
+            string.Concat(ids.Select((id, i) => $"TAB={i}\nBOOSTER_CONVERSATION={id}\n")), TimeSpan.Zero);
+        _vm.ProbeWsl = d => WslProbeOutcome.Answered(d, TimeSpan.Zero);
+        await _vm.CheckRunningWslAsync(periodic: true);
+        await _vm.IdentityCheck;
+        var probes = 0;
+        var stops = 0;
+        var resumed = new List<string?>();
+        _vm.MaintenanceRestart.Stop = () => { stops++; return Task.FromResult(""); };
+        _vm.MaintenanceRestart.Probe = _ => Task.FromResult("");
+        _vm.MaintenanceRestart.Reopen = t => { resumed.Add(t.Config.ResumeSession); return Task.FromResult("failed"); };
+        _vm.ProbeWsl = d => ++probes == 1 || twice ? new(WslProbeKind.Timeout, d, WslHealth.ProbeLimit)
+            : WslProbeOutcome.Answered(d, TimeSpan.Zero);
+        await _vm.CheckRunningWslAsync(periodic: true);
+        Assert.Equal(enabled ? 2 : 1, probes);
+        Assert.Equal(!enabled, _vm.WslDown.IsVisible);
+        Assert.Equal(twice ? 1 : 0, stops);
+        if (!twice) return;
+        Assert.Equal(ids, resumed);
+        Assert.True(_vm.MaintenanceRestart.CanRetry);
+        Assert.Contains("failed", _vm.MaintenanceRestart.Details);
+        _vm.MaintenanceRestart.Dismiss();
+        await _vm.CheckRunningWslAsync(periodic: true);
+        Assert.Equal(1, stops);
+    }
+
+    [Fact]
+    public async Task WatchdogDoesNotStopWslAfterTheLastRunningTabCloses()
+    {
+        _config.AutoRecoverWsl = true;
+        var reply = new TaskCompletionSource<WslProbeOutcome>();
+        _vm.ProbeWsl = _ => throw new InvalidOperationException();
+        _vm.RunWslWork = _ => reply.Task;
+        _vm.MaintenanceRestart.Stop = () => throw new Exception("unexpected shutdown");
+        var check = _vm.CheckRunningWslAsync(periodic: true);
+        foreach (var t in _open) t.Row.SetState(TabState.Closed, null);
+        reply.SetResult(new(WslProbeKind.Timeout, "Ubuntu", WslHealth.ProbeLimit));
+        await check;
+        Assert.False(_vm.WslDown.IsVisible);
+        Assert.False(_vm.MaintenanceRestart.IsVisible);
+    }
+
+    [Fact]
+    public async Task EmergencyDoesNotGuessAConversationOrRunCaptureOnFrozenLinux()
+    {
+        await _restart.RestartAsync(true, recovery: _open);
+        Assert.Equal(new[] { "persist", "stop", "probe" }, _calls);
+        Assert.Contains(Loc.Get("maintenanceRestart.missingId"), _restart.Details);
+    }
+
     [Fact]
     public async Task ConfirmationAndSavingPrecedeStopAndReopenKeepsSameRows()
     {

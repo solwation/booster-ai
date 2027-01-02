@@ -2617,7 +2617,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         if (_saved.AssistantSpeechSource != _cfg.AssistantSpeechSource) SpeechSourceTakenOver();
         RefreshVoiceModelStatuses(updateStatusText: false);
         foreach (var name in new[] { nameof(WslDistro), nameof(LinuxTerminal), nameof(ProjectSearchRoot), nameof(CanResetProjectSearchRoot), nameof(Theme), nameof(SelectedTheme), nameof(SelectedLanguage),
-            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(SelectedHandoff), nameof(SelectedBoost), nameof(BoostMinutes), nameof(SelectedCloseButton), nameof(Notifications), nameof(ApprovalNotifications), nameof(IdleNotifications), nameof(SoundEffects), nameof(QuestionSound), nameof(SoundVolume), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AgentUsageReport), nameof(AgentUsageReportMinutes), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(ShowModelGauges), nameof(HasModelGauges), nameof(ShowShortcutHints), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(TabMessages), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates), nameof(HideUnchecked), nameof(ShowWsl), nameof(TerminalsHidden), nameof(TerminalLayout), nameof(TerminalPaneTabs) })
+            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(SelectedHandoff), nameof(SelectedBoost), nameof(BoostMinutes), nameof(SelectedCloseButton), nameof(Notifications), nameof(ApprovalNotifications), nameof(IdleNotifications), nameof(SoundEffects), nameof(QuestionSound), nameof(SoundVolume), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AgentUsageReport), nameof(AgentUsageReportMinutes), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(ShowModelGauges), nameof(HasModelGauges), nameof(ShowShortcutHints), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(TabMessages), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates), nameof(HideUnchecked), nameof(AutoRecoverWsl), nameof(ShowWsl), nameof(TerminalsHidden), nameof(TerminalLayout), nameof(TerminalPaneTabs) })
             Raise(name);
         if (_saved.HideUnchecked != _cfg.HideUnchecked) TabsChanged();
         if (_saved.ShowWsl != _cfg.ShowWsl) ApplyTerminalHide();
@@ -3577,13 +3577,15 @@ public sealed partial class MainViewModel : Observable, IDisposable
             .Select(t => (Row: t, Id: t.TrackId!, t.LaunchedAt, Session: t.Session!, Name: t.Name)).ToList();
         if (watched.Count == 0) foreach (var tab in Tabs) tab.SetFocused(false);
         EndLostBoosts();
-        if (_polling && watched.Count > 0) CheckStalledPoll();
+        if (watched.Count > 0) CheckRuntimeHealth();
+        if (MaintenanceRestart.IsBusy) return;
         if (_polling || watched.Count == 0)
         {
             ResourceHistoryTick?.Invoke(DateTime.UtcNow);
             return;
         }
         _polling = true;
+        var generation = _pollGeneration;
         _pollStarted = PollClock();
         _pollDistro = _cfg.WslDistro;
         EnsureLogWatchers(watched.Select(w => w.Session).Distinct());
@@ -3647,6 +3649,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         }).ContinueWith(t =>
         {
             using var uiActivity = UiActivity.Enter("status-poll-apply");
+            if (generation != _pollGeneration) return;
             _polling = false;
             if (_disposed) return;
             var pollNow = DateTime.UtcNow;

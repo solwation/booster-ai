@@ -609,6 +609,11 @@
                   <TextBox Text="{Binding WslDistro}" HorizontalAlignment="Left" Width="300"
                            FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="{local:T wsl.distro}" />
                 </StackPanel>
+                <StackPanel Spacing="2" IsVisible="{Binding Optimization.IsWindows}">
+                  <CheckBox IsChecked="{Binding AutoRecoverWsl}" Content="{local:T settings.autoRecoverWsl}"
+                            AutomationProperties.HelpText="{local:T settings.autoRecoverWsl.tip}" />
+                  <TextBlock Classes="muted caption" Text="{local:T settings.autoRecoverWsl.tip}" TextWrapping="Wrap" Margin="28,0,0,0" />
+                </StackPanel>
                 <!-- The ghost WSL window (#393): AppConfig.ShowWsl, off by default; applied and saved at once. -->
                 <StackPanel Spacing="2" IsVisible="{Binding ShowWslSupported}">
                   <CheckBox x:Name="ShowWslBox" IsChecked="{Binding ShowWsl}" Content="{Binding ShowWslText}"
