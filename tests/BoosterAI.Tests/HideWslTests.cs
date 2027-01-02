@@ -308,6 +308,10 @@ public sealed class HideWslTests : IDisposable
         opened.Clear();
         vm.ShowTerminal(tab);
         Assert.Empty(opened);
+        tab.Track = new TabTrack("/s/lib", "/s", "tab1", Headless: true);
+        Assert.True(vm.ShowTerminal(tab));
+        Assert.Equal([tab], opened);
+        Assert.Same(Task.CompletedTask, vm.ShowTask);
     }
 
     [Theory]

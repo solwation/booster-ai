@@ -224,12 +224,12 @@ public partial class MainWindow
         Dispatcher.UIThread.Post(() => OpenTerminalView(tab, (TerminalViewModel?)null));
 
     /// <summary>
-    /// Whether the embedded terminal view sets <paramref name="tab"/>'s CLI size (#368, #566, #582): on Windows while WSL is hidden
+    /// Whether the embedded terminal view sets <paramref name="tab"/>'s CLI size (#368, #566, #582): on Windows for windowless tabs or while WSL is hidden
     /// (where <see cref="TerminalHider"/> hides and shows existing Windows Terminal windows), on Linux when the tab was started
     /// headless (<see cref="TabTrack.Headless"/>; legacy sessions without that flag fall back to <paramref name="terminalsHidden"/>).
     /// </summary>
     internal static bool OwnsTerminalSizeFor(TabViewModel? tab, bool terminalsHidden, bool hiderSupported, bool isWindows) =>
-        hiderSupported && (isWindows ? terminalsHidden : tab?.Track?.Headless ?? terminalsHidden);
+        hiderSupported && (isWindows ? terminalsHidden || tab?.Track?.Headless == true : tab?.Track?.Headless ?? terminalsHidden);
 
     /// <summary>Platform check for <see cref="OwnsTerminalSize(TabViewModel?)"/>; tests override it to exercise Windows behavior on Linux.</summary>
     internal Func<bool> IsWindowsTerminalPlatform { get; set; } = OperatingSystem.IsWindows;

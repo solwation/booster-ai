@@ -1042,7 +1042,7 @@ public sealed class TerminalViewLayoutTests : IDisposable
     }
 
     [Fact]
-    public void OwnsTerminalSizeFollowsHeadlessOnLinuxAndGlobalSettingOnWindows()
+    public void WindowlessTabsKeepTheirSizeOnWindowsAndLinux()
     {
         using var vm = MakeSession(null, runningCount: 0);
         var headlessTab = vm.Tabs[0];
@@ -1069,9 +1069,9 @@ public sealed class TerminalViewLayoutTests : IDisposable
         Assert.True(MainWindow.OwnsTerminalSizeFor(untrackedTab, terminalsHidden: true, hiderSupported: true, isWindows: false));
         Assert.False(MainWindow.OwnsTerminalSizeFor(untrackedTab, terminalsHidden: false, hiderSupported: true, isWindows: false));
 
-        // On Windows, OwnsSize always follows global TerminalsHidden.
+        // Windows Terminal tabs still follow the global setting. Windowless tabs always own their size.
         Assert.True(MainWindow.OwnsTerminalSizeFor(headlessTab, terminalsHidden: true, hiderSupported: true, isWindows: true));
-        Assert.False(MainWindow.OwnsTerminalSizeFor(headlessTab, terminalsHidden: false, hiderSupported: true, isWindows: true));
+        Assert.True(MainWindow.OwnsTerminalSizeFor(headlessTab, terminalsHidden: false, hiderSupported: true, isWindows: true));
         Assert.True(MainWindow.OwnsTerminalSizeFor(windowedTab, terminalsHidden: true, hiderSupported: true, isWindows: true));
         Assert.False(MainWindow.OwnsTerminalSizeFor(windowedTab, terminalsHidden: false, hiderSupported: true, isWindows: true));
         Assert.True(MainWindow.OwnsTerminalSizeFor(legacyTab, terminalsHidden: true, hiderSupported: true, isWindows: true));
@@ -1153,7 +1153,7 @@ public sealed class TerminalViewLayoutTests : IDisposable
     }
 
     [Fact]
-    public void OnWindowsPaneSizeOwnershipFollowsGlobalShowWsl()
+    public void OnWindowsOnlyWindowedPanesReleaseSizeWhenShowWslTurnsOn()
     {
         static bool IsSize(string line) => line.StartsWith("size ", StringComparison.Ordinal) && line != "size release";
 
@@ -1177,13 +1177,13 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 vm.ShowWsl = true;
                 Settle(window);
                 var afterShowOn = (window.TerminalPaneModels[0]!.OwnsSize, window.TerminalPaneModels[1]!.OwnsSize);
-                var r0 = Drain(session, "tab1", 0, Released);
+                var r0 = Drain(session, "tab1", 0, _ => true);
                 var r1 = Drain(session, "tab2", 0, Released);
 
                 vm.ShowWsl = false;
                 Settle(window);
                 var afterShowOff = (window.TerminalPaneModels[0]!.OwnsSize, window.TerminalPaneModels[1]!.OwnsSize);
-                var s0Again = Drain(session, "tab1", 0, lines => lines.Any(IsSize)).Where(IsSize).ToList();
+                var s0Again = Drain(session, "tab1", 0, _ => true).Where(IsSize).ToList();
                 var s1Again = Drain(session, "tab2", 0, lines => lines.Any(IsSize)).Where(IsSize).ToList();
                 return (initial, s0, s1, afterShowOn, r0, r1, afterShowOff, s0Again, s1Again);
             }
@@ -1193,11 +1193,11 @@ public sealed class TerminalViewLayoutTests : IDisposable
         Assert.Equal((true, true), r.initial);
         Assert.Single(r.s0);
         Assert.Single(r.s1);
-        Assert.Equal((false, false), r.afterShowOn);
-        Assert.Contains("size release", r.r0);
+        Assert.Equal((true, false), r.afterShowOn);
+        Assert.DoesNotContain("size release", r.r0);
         Assert.Contains("size release", r.r1);
         Assert.Equal((true, true), r.afterShowOff);
-        Assert.Single(r.s0Again);
+        Assert.Empty(r.s0Again);
         Assert.Single(r.s1Again);
     }
 

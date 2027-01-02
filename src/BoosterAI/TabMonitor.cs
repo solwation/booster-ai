@@ -11,7 +11,7 @@ namespace BoosterAI;
 /// <paramref name="AutoClear"/>: an interactive claude runs under bs_pty so BoosterAI can type /clear into it (AppConfig.AutoClearIdle, #69).
 /// <paramref name="Logo"/>: an interactive start or restart first shows BoosterAI's logo (AppConfig.ShowTabLogo, tab-lib.sh's bs_logo, #242).
 /// <paramref name="StatusChannel"/>: the tab's agent may report status and questions in tabN.events (AppConfig.TabStatusChannel, TabChannel, #247).
-/// <paramref name="Headless"/>: on Linux, whether the tab was started in BoosterAI's windowless PTY host (#566, #576) rather than a terminal window; null on Windows or sessions from before #576.
+/// <paramref name="Headless"/>: whether the tab started in a windowless PTY host (#566, #809). Older sessions have no flag.
 /// </summary>
 public sealed record TabTrack(string Lib, string Dir, string Id, bool UpdateClis = false, bool AutoClear = false, bool Logo = true, bool StatusChannel = false, bool? Headless = null);
 

@@ -851,6 +851,29 @@ public class HeadlessTabTests
     }
 
     [Fact]
+    public void HiddenWslUsesOneWindowlessPtyPerTrackWithMappedPathsAndResume()
+    {
+        TabConfig[] tabs = [new() { Name = "Atlas", Directory = @"C:\Work Space", Llm = "codex" }, Tabs[1]];
+        TabTrack[] tracks = [new("/s/tab-lib.sh", "/s", "tab1"), new("/s/tab-lib.sh", "/s", "tab2")];
+        var starts = Launcher.HiddenWslStarts(tabs, "My Ubuntu", null, tracks, true);
+        Assert.Equal(2, starts.Count);
+        for (var i = 0; i < starts.Count; i++)
+        {
+            var psi = starts[i];
+            Assert.Equal("wsl.exe", psi.FileName);
+            Assert.True(psi.CreateNoWindow);
+            Assert.False(psi.UseShellExecute);
+            Assert.Equal(["-d", "My Ubuntu", "--exec", "python3", "-I", "-c"], psi.ArgumentList.Take(6));
+            Assert.Contains("pty.fork()", psi.ArgumentList[6]);
+            Assert.Contains("os.getsid(0) != os.getpid()", psi.ArgumentList[6]);
+            Assert.Equal(["bash", "-lic", Launcher.TabScript(Launcher.InWsl(tabs[i]), null, tracks[i], true)], psi.ArgumentList.Skip(7));
+        }
+        Assert.Contains("/mnt/c/Work Space", starts[0].ArgumentList.Last());
+        Assert.Contains("codex resume", starts[0].ArgumentList.Last());
+        Assert.Throws<InvalidOperationException>(() => Launcher.HiddenWslStarts(tabs, "Ubuntu", null, [tracks[0], null], false));
+    }
+
+    [Fact]
     public void VisibleStartsStillOpenTheTerminal()
     {
         var call = Launcher.LinuxCommands(Tabs, "ptyxis", null, NoTracks, 0)[0];

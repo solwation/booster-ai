@@ -14,9 +14,12 @@ public sealed partial class MainViewModel
     internal List<TabViewModel> LiveRows(TabSession session) =>
         Tabs.Where(t => t.CanShowTerminalState && t.Session?.WindowName == session.WindowName && t.TrackId is not null).ToList();
 
+    // A session can contain both windowless and Windows Terminal tabs after a settings change.
+    private List<TabViewModel> WindowRows(TabSession session) => LiveRows(session).Where(t => t.Track?.Headless != true).ToList();
+
     /// <summary>The window as BoosterAI believes it to be (own ids, null for a foreign tab), from the saved order.</summary>
     internal List<string?> BelievedWindow(TabSession session) =>
-        TerminalOrder.Believed(session.WindowOrder, LiveRows(session).Select(t => t.TrackId!));
+        TerminalOrder.Believed(session.WindowOrder, WindowRows(session).Select(t => t.TrackId!));
 
     /// <summary>The titles a row's terminal tab may show: a renamed tab shows its launch name until the status poll retitles it (#281), then its current name.</summary>
     private static IReadOnlyList<string> TitlesOf(TabViewModel row) =>
@@ -25,8 +28,8 @@ public sealed partial class MainViewModel
     /// <summary>What locating <paramref name="tab"/>'s terminal tab needs (#336), or null when it has none to locate.</summary>
     internal TerminalFocus.Request? FocusRequest(TabViewModel tab)
     {
-        if (tab.Session is not { } session || tab.TrackId is not { } id) return null;
-        var rows = LiveRows(session);
+        if (tab.Track?.Headless == true || tab.Session is not { } session || tab.TrackId is not { } id) return null;
+        var rows = WindowRows(session);
         var believed = BelievedWindow(session);
         // Own tabs in BoosterAI's last known order, so equal titles are matched as they were last seen (#254).
         var own = believed.OfType<string>().Concat(rows.Select(r => r.TrackId!)).Distinct()
@@ -45,7 +48,7 @@ public sealed partial class MainViewModel
     internal bool ShowTerminalTab(TabViewModel tab)
     {
         // Windows Terminal stays hidden (#368): never raise it; the embedded terminal view takes the click instead (#367).
-        if (TerminalsHidden && TerminalHider.Supported) { OpenEmbeddedTerminal(tab); return true; }
+        if ((TerminalsHidden || tab.Track?.Headless == true) && TerminalHider.Supported) { OpenEmbeddedTerminal(tab); return true; }
         if (!TerminalFocus.Windows || tab.Session is not { } session || FocusRequest(tab) is not { } request) return false;
         var name = tab.Name.Trim();
         var previous = ArrangeTask;
@@ -120,7 +123,7 @@ public sealed partial class MainViewModel
         var work = new List<(TabSession Session, Func<TerminalOrder.Outcome> Run)>();
         foreach (var session in Tabs.Select(t => t.Session).OfType<TabSession>().DistinctBy(s => s.WindowName).ToList())
         {
-            var rows = LiveRows(session);
+            var rows = WindowRows(session);
             if (rows.Count < 2) continue;
             var believed = BelievedWindow(session);
             var desired = rows.Select(r => r.TrackId!).ToList();

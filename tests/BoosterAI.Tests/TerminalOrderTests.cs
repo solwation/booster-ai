@@ -434,7 +434,9 @@ public sealed class TerminalOrderTests : IDisposable
     public void LaunchIntoTheSessionWindowRecordsTheAppendedTabs()
     {
         var name = "order-" + Guid.NewGuid().ToString("N");
-        var vm = new MainViewModel(new AppConfig { Notifications = false, Tabs = [new() { Name = "a-" + name, Directory = "~" }, new() { Name = "b-" + name, Directory = "~", Enabled = false }] });
+        ConfigStore.UseFile(Path.Combine(TestConfig.Root, name, "config.json"));
+        ConfigStore.Save(new AppConfig { ShowWsl = true, Notifications = false, Tabs = [new() { Name = "a-" + name, Directory = "~" }, new() { Name = "b-" + name, Directory = "~", Enabled = false }] });
+        using var vm = new MainViewModel(ConfigStore.Load());
         Assert.True(vm.Launch());
         var session = vm.Tabs[0].Session!;
         var first = vm.Tabs[0].TrackId!;
@@ -442,5 +444,11 @@ public sealed class TerminalOrderTests : IDisposable
         vm.StartTab(vm.Tabs[1]);
         Assert.Equal([first, vm.Tabs[1].TrackId], session.WindowOrder);
         Assert.Equal(session.WindowName, Assert.Single(TestTerminal.For("b-" + name)).Window);
+
+        // A windowless tab in a mixed session is still live but has no Windows Terminal index.
+        vm.Tabs[0].Track = vm.Tabs[0].Track! with { Headless = true };
+        Assert.Null(vm.FocusRequest(vm.Tabs[0]));
+        Assert.Equal([vm.Tabs[1].TrackId], vm.BelievedWindow(session));
+        Assert.Equal(2, vm.LiveRows(session).Count);
     }
 }

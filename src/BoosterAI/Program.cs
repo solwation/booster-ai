@@ -159,6 +159,8 @@ internal static class Program
                 Console.WriteLine("tab status channel other agents (aider, openhands, interpreter): variables and the command only, no MCP registration or instruction");
             }
             else Console.WriteLine("tab status channel: off (TabStatusChannel false): no variables, no MCP server, no instruction");
+            foreach (var start in Launcher.HiddenWslStarts(tabs, cfg.WslDistro, null, tracks, false))
+                Console.WriteLine($"windows hidden (CreateNoWindow): {start.FileName} {string.Join(' ', start.ArgumentList.Take(6))} <host {Launcher.HeadlessColumns}x{Launcher.HeadlessRows}> bash -lic {start.ArgumentList.Last()}");
             Console.WriteLine("wt.exe " + string.Join(' ', Launcher.WindowsTerminalArgs(tabs, cfg.WslDistro, null, tracks, "BoosterAI-<session>", cfg.ZoomPercent)
                 .Select(a => a.Contains(' ') ? $"\"{a}\"" : a)));
             // "Show the tab in the terminal" (#213): the index comes from the window's tab titles on each click (#336); here

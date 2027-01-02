@@ -60,11 +60,19 @@ public partial class TerminalPaneView : UserControl
             _single = value;
             PaneFrame.Classes.Set("single", value);
             ToolTip.SetTip(TabSwitch, Loc.Get(value ? "terminal.switch.tip" : "terminal.pane.switch.tip"));
-            NoMirrorBody.Text = Loc.Get(value ? "terminal.nomirror.body" : "terminal.pane.nomirror.body");
+            RefreshMirrorFallback();
             if (value) IsPaneFocused = false;
         }
     }
     private bool _single;
+
+    private void RefreshMirrorFallback()
+    {
+        var windowless = _model?.Tab?.Track?.Headless == true;
+        OpenInTerminal.IsVisible = !windowless;
+        NoMirrorBody.Text = Loc.Get(windowless ? "terminal.nomirror.windowless"
+            : _single ? "terminal.nomirror.body" : "terminal.pane.nomirror.body");
+    }
 
     /// <summary>#532: this pane temporarily fills the whole pane grid: its header ends with a cross and its ⋮ menu offers to restore the layout.</summary>
     internal bool IsMaximized
@@ -253,6 +261,7 @@ public partial class TerminalPaneView : UserControl
     internal void Show(TerminalViewModel? model, IReadOnlyList<TabViewModel> tabs, IReadOnlyList<TabViewModel>? inactiveTabs = null)
     {
         _model = model;
+        RefreshMirrorFallback();
         DataContext = model;
         Canvas.Model = model?.IsUtility == true ? null : model;
         StatisticsHost.Content = model?.Statistics;

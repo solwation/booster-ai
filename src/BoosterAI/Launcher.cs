@@ -703,11 +703,11 @@ fi
     /// <paramref name="track"/> gives each tab its status log; <paramref name="window"/> is the
     /// Windows Terminal window to open in ("new", or a session's name so restarts join it).
     /// </summary>
-    /// <paramref name="hidden"/>: a new Windows Terminal window is hidden as soon as it is identified (#393, the session's ghost window).
+    /// <paramref name="hidden"/>: start in a windowless PTY host (#809).
     public static string Launch(AppConfig cfg, string? prompt = null, Func<TabConfig, TabTrack?>? track = null, string window = "new", bool resume = false, bool hidden = false) =>
         Launch(cfg, OpenTerminal, prompt, track, window, resume, hidden);
 
-    /// <summary>One terminal start: the enabled tabs and how to open them; <paramref name="Hidden"/> hides a new window at once (#393).</summary>
+    /// <summary>One terminal start: the enabled tabs and how to open them; <paramref name="Hidden"/> uses the embedded terminal only.</summary>
     internal sealed record TerminalRequest(AppConfig Config, IReadOnlyList<TabConfig> Tabs, string? Prompt,
         IReadOnlyList<TabTrack?> Tracks, string Window, bool Resume, bool Hidden = false);
 
@@ -910,9 +910,44 @@ fi
         CompactTokens = t.CompactTokens, Account = t.Account, AccountDirectory = t.AccountDirectory, Id = t.Id, Llm = t.Llm, Model = t.Model, Advisor = t.Advisor, Orkester = t.Orkester, Command = t.Command, CommandArgs = t.CommandArgs, NonInteractive = t.NonInteractive, Directory = PathMapping.ToWslPath(t.Directory), Script = t.Script, Prompt = t.Prompt, ResumeSession = t.ResumeSession,
     };
 
+    // A watcher cannot hide Windows Terminal before its first frame. Run the existing
+    // PTY host inside WSL directly, with no Windows console or placement bootstrap.
+    internal static List<ProcessStartInfo> HiddenWslStarts(IReadOnlyList<TabConfig> tabs, string distro,
+        string? prompt, IReadOnlyList<TabTrack?> tracks, bool resume)
+    {
+        if (tracks.Count != tabs.Count || tracks.Any(t => t is null))
+            throw new InvalidOperationException(Loc.Get("err.wslTrack"));
+        return [.. HeadlessCommands(tabs.Select(InWsl).ToList(), prompt, tracks, resume).Select(call =>
+        {
+            var psi = new ProcessStartInfo("wsl.exe") { UseShellExecute = false, CreateNoWindow = true };
+            foreach (var arg in new[] { "-d", distro, "--exec", call.Exe }.Concat(call.Args))
+                psi.ArgumentList.Add(arg);
+            return psi;
+        })];
+    }
+
+    // Run alongside the WSL probe on a worker thread. Single-tab starts return
+    // to the UI thread to launch and must never wait for a Python process there.
+    internal static bool WslHostReady(string distro, bool hidden)
+    {
+        if (!hidden || !OperatingSystem.IsWindows() || OpenTerminal != OpenRealTerminal) return true;
+        var check = WslHealth.Run(Prerequisites.Hidden("wsl.exe",
+            ["-d", distro, "--exec", "python3", "-I", "-c", "import pty, termios, fcntl"]), WslHealth.ProbeLimit);
+        return check.Started && !check.TimedOut && check.ExitCode == 0;
+    }
+
     private static void LaunchWindowsTerminal(IReadOnlyList<TabConfig> tabs, string distro, string? prompt,
         IReadOnlyList<TabTrack?> tracks, string window, int zoomPercent, bool resume, bool hidden)
     {
+        if (hidden)
+        {
+            var starts = HiddenWslStarts(tabs, distro, prompt, tracks, resume);
+            foreach (var start in starts)
+            {
+                using var host = Process.Start(start) ?? throw new InvalidOperationException(Loc.Format("err.processFailed", start.FileName));
+            }
+            return;
+        }
         WithZoomProfileLock(() => { if (SyncZoomFragment(zoomPercent)) ReloadRunningWindowsTerminal(); });
         var psi = new ProcessStartInfo("wt.exe") { UseShellExecute = false };
         // Reusing a tracked window only adds tabs; restore placement only when opening a new one.
@@ -1024,12 +1059,15 @@ fi
         null = os.open(os.devnull, os.O_RDWR)
         for fd in (0, 1, 2):
             os.dup2(null, fd)
-        try:
-            os.setsid()
-        except OSError:
-            if os.fork():
-                os._exit(0)
-            os.setsid()
+        # wsl.exe already starts the host as session leader. Exiting that
+        # process would tear down the new session before its PTY is ready.
+        if "WSL_DISTRO_NAME" not in os.environ or os.getsid(0) != os.getpid():
+            try:
+                os.setsid()
+            except OSError:
+                if os.fork():
+                    os._exit(0)
+                os.setsid()
         pid, master = pty.fork()
         if pid == 0:
             fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, 0, 0))

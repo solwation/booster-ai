@@ -3370,7 +3370,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         // Start all's blocking part may still run (#383): another start now would make a second session or join the wrong window.
         if (IsStarting) return Loc.Get("err.launchBusy");
         var plan = PrepareStart(cfg, rows, window, resume, context);
-        return FinishStart(plan, RunStart(plan));
+        return FinishStart(plan, RunStart(plan, hostChecked: true));
     }
 
     /// <summary>
@@ -3398,12 +3398,14 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// /proc (Liveness, then CleanUp per old session), which on Windows makes a cold WSL boot first; the session's files and each tab's
     /// track are written; the resume context is copied; the terminal is started (zoom profile under a lock, wt.exe or the Linux terminal).
     /// </summary>
-    private static StartOutcome RunStart(StartPlan plan)
+    private static StartOutcome RunStart(StartPlan plan, bool hostChecked = false)
     {
+        if (!hostChecked && !Launcher.WslHostReady(plan.Distro, plan.Hidden))
+            return new(plan.Session, new Dictionary<TabConfig, TabTrack?>(), Loc.Get("err.wslPython"));
         var session = plan.Session;
         try { session ??= new TabSession(TabSession.DefaultRoot, DateTime.Now, TabSession.Liveness(plan.Distro)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { session = null; }
-        var headless = OperatingSystem.IsWindows() ? (bool?)null : plan.Hidden && Launcher.CanRunHeadless();
+        var headless = plan.Hidden && (OperatingSystem.IsWindows() || Launcher.CanRunHeadless());
         var tracks = plan.Rows.ToDictionary(r => r.Tab, r => session?.NewTrack(plan.UpdateClis, plan.AutoClear, plan.Logo, plan.StatusChannel, headless));
         if (plan.Context is { } context && session is not null)
         {
@@ -3426,7 +3428,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         var (cfg, rows, tracks) = (plan.Config, plan.Rows, outcome.Tracks);
         var target = plan.Window ?? _session?.WindowName ?? "new";
         // The window's tabs before this launch (#254): the new ones are appended after them.
-        var before = _session is { } current && target == current.WindowName ? LiveRows(current).Select(t => t.TrackId!).ToList() : null;
+        var before = _session is { } current && target == current.WindowName ? WindowRows(current).Select(t => t.TrackId!).ToList() : null;
         var error = outcome.Error;
         if (error != "")
         {
@@ -3452,7 +3454,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         UpdateTabPeers(); // before the agents ask for their tools
         // Windows Terminal shows a hidden window for a new tab, and a new window appears visible (#384).
         KeepTerminalsHidden();
-        if (before is not null && TerminalOrder.Supported)
+        if (!plan.Hidden && before is not null && TerminalOrder.Supported)
             TabsAppended(_session!, before, TabGroups.Flatten(cfg.Tabs).Where(t => t.Enabled).Select(t => tracks.GetValueOrDefault(t)?.Id).OfType<string>().ToList());
         StartPolling();
         TabsChanged();
@@ -3574,7 +3576,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     {
         if (_disposed || MaintenanceRestart.IsBusy) return;
         var watched = Tabs.Where(t => t.TrackId is not null && t.Session is not null)
-            .Select(t => (Row: t, Id: t.TrackId!, t.LaunchedAt, Session: t.Session!, Name: t.Name)).ToList();
+            .Select(t => (Row: t, Id: t.TrackId!, t.LaunchedAt, Session: t.Session!, Name: t.Name, Windowless: t.Track?.Headless == true)).ToList();
         if (watched.Count == 0) foreach (var tab in Tabs) tab.SetFocused(false);
         EndLostBoosts();
         if (watched.Count > 0) CheckRuntimeHealth();
@@ -3620,13 +3622,13 @@ public sealed partial class MainViewModel : Observable, IDisposable
                 var denied = log?.Denied?.SelectMany(AgyPermissions.Programs).Distinct().ToList();
                 var now = DateTime.UtcNow;
                 var state = TabStatus.Evaluate(log, now - w.LaunchedAt, live);
-                var windowClosed = closedWindows.Contains(w.Session.WindowName);
+                var windowClosed = !w.Windowless && closedWindows.Contains(w.Session.WindowName);
                 return (w.Row, w.Id, State: state, WindowClosed: windowClosed, log?.CliExit, Denied: denied,
                     log?.Pid, Activity: w.Session.ReadActivity(w.Id, log, now), log?.WatchingSince, Log: log, LastOutput: w.Session.LastOutput(w.Id));
             }).ToList();
             // Only titles that are due (#492): each restore starts a process, so unchanged tabs are refreshed every 45 s, not every poll.
             var titles = _titleRefresher.Due(results.Zip(watched)
-                .Where(pair => pair.First.Log is { Pid: > 0, StartTime: > 0, Exited: false }
+                .Where(pair => !pair.Second.Windowless && pair.First.Log is { Pid: > 0, StartTime: > 0, Exited: false }
                     && pair.First.State is not (TabState.Lost or TabState.Closed or TabState.NotStarted))
                 .Select(pair => (new TabTitles.Target(pair.First.Log!.Pid!.Value, pair.First.Log.StartTime!.Value, pair.Second.Name),
                     pair.Second.Session.Directory + "|" + pair.Second.Id, pair.First.Log.CliGeneration)).ToList(), TitleClock());

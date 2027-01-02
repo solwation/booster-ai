@@ -350,8 +350,19 @@ public sealed partial class MainViewModel
         if (IsStarting) { ShowError(ErrorKind.Launch, Loc.Get("err.launchBusy"), retry); return; }
         WslProbeOutcome outcome;
         IsStarting = true;
-        try { outcome = await RunWslWork(check); }
+        var hidden = TerminalsHidden && TerminalHider.Supported;
+        var ready = true;
+        try
+        {
+            outcome = await RunWslWork(() =>
+            {
+                var result = check();
+                if (result.Ok) ready = Launcher.WslHostReady(result.Distro, hidden);
+                return result;
+            });
+        }
         finally { IsStarting = false; }
+        if (!ready) { ShowError(ErrorKind.Launch, Loc.Get("err.wslPython"), retry); return; }
         if (outcome.Ok) { WslDown.Hide(); start(); }
         else ShowWslDown(outcome, retry);
     }
